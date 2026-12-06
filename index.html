@@ -1,0 +1,2693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rummy 500 — Online & Solo Card Game</title>
+  <!-- Tailwind CSS for clean, responsive UI layout -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS for serverless P2P WebRTC multiplayer on GitHub Pages -->
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <!-- Google Fonts: Inter & Playfair Display -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --felt-dark: #063729;
+      --felt-mid: #0a4d3a;
+      --felt-light: #0f634b;
+      --gold-accent: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--felt-mid, #0a4d3a);
+      background-image: radial-gradient(circle at 50% 35%, var(--felt-light, #0f634b) 0%, var(--felt-mid, #0a4d3a) 55%, var(--felt-dark, #063729) 100%);
+      background-attachment: fixed;
+      color: #f8fafc;
+      min-height: 100dvh;
+      margin: 0;
+      overflow-x: hidden;
+      transition: background-color 0.35s ease, background-image 0.35s ease;
+    }
+
+    .font-display {
+      font-family: 'Playfair Display', serif;
+    }
+
+    /* Subtle felt texture overlay */
+    .felt-pattern {
+      background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0);
+      background-size: 16px 16px;
+    }
+
+    /* Playing card styling */
+    .playing-card {
+      width: 66px;
+      height: 96px;
+      border-radius: 10px;
+      background: linear-gradient(145deg, #ffffff 0%, #f1f5f9 100%);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+      transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+      position: relative;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    @media (min-width: 640px) {
+      .playing-card {
+        width: 78px;
+        height: 112px;
+        border-radius: 12px;
+      }
+    }
+
+    .playing-card.selected {
+      transform: translateY(-16px) scale(1.04);
+      box-shadow: 0 12px 22px rgba(245, 158, 11, 0.45), 0 0 0 3px #f59e0b;
+      z-index: 20;
+    }
+
+    .playing-card.locked-must-meld {
+      box-shadow: 0 0 0 2.5px #38bdf8, 0 6px 14px rgba(56, 189, 248, 0.4);
+    }
+
+    .playing-card.dragging {
+      opacity: 0.45;
+      transform: scale(0.95);
+    }
+
+    .playing-card.drag-over {
+      box-shadow: -4px 0 0 0 #f59e0b, 0 8px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Unmistakable suit color & subtle accent tokens */
+    .suit-S {
+      color: #111827;
+    }
+    .suit-C {
+      color: #065f46;
+    }
+    .suit-H {
+      color: #dc2626;
+    }
+    .suit-D {
+      color: #ea580c;
+    }
+
+    .playing-card.suit-theme-C,
+    .mini-card.suit-theme-C {
+      background: linear-gradient(155deg, #ffffff 0%, #d1fae5 100%);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 2px #059669;
+    }
+
+    .playing-card.suit-theme-D,
+    .mini-card.suit-theme-D {
+      background: linear-gradient(155deg, #ffffff 0%, #ffedd5 100%);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 2px #ea580c;
+    }
+
+    .playing-card.suit-theme-S,
+    .mini-card.suit-theme-S {
+      background: linear-gradient(155deg, #ffffff 0%, #e2e8f0 100%);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 2px #1e293b;
+    }
+
+    .playing-card.suit-theme-H,
+    .mini-card.suit-theme-H {
+      background: linear-gradient(155deg, #ffffff 0%, #ffe4e6 100%);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 2px #dc2626;
+    }
+
+    .card-back {
+      background: repeating-linear-gradient(
+        45deg,
+        #1e3a8a,
+        #1e3a8a 6px,
+        #1d4ed8 6px,
+        #1d4ed8 12px
+      );
+      border: 3px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Mini cards for table melds & discard fan */
+    .mini-card {
+      width: 48px;
+      height: 68px;
+      border-radius: 7px;
+      background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 640px) {
+      .mini-card {
+        width: 54px;
+        height: 76px;
+        border-radius: 8px;
+      }
+    }
+
+    /* Custom thin scrollbars for horizontal card trays */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5); }
+      50% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+    }
+    .turn-glow {
+      animation: pulseGlow 2s infinite;
+    }
+  </style>
+</head>
+<body class="felt-pattern flex flex-col justify-between">
+
+  <!-- ===================================================================== -->
+  <!-- TOP NAVIGATION BAR                                                    -->
+  <!-- ===================================================================== -->
+  <header class="w-full px-3 py-2.5 sm:px-6 bg-black/30 backdrop-blur-md border-b border-white/10 flex items-center justify-between z-30">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 font-bold text-lg shadow-inner">
+        ♠
+      </div>
+      <div>
+        <h1 class="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white leading-none">
+          Rummy <span class="text-amber-400">500</span>
+        </h1>
+        <p id="headerSubtitle" class="text-[11px] text-emerald-200/80 font-medium">No Jokers • 7-Card Deal</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Target Score Pill -->
+      <div id="headerTargetBadge" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-950/80 border border-emerald-500/30 text-xs font-semibold text-emerald-200">
+        <span>Goal:</span>
+        <span id="headerTargetValue" class="text-amber-400 font-bold">500 pts</span>
+      </div>
+
+      <!-- Background Color Picker Trigger & Popover -->
+      <div class="relative">
+        <button id="btnBgPicker" onclick="BgTheme.togglePopover(event)" title="Customize table & background color"
+          class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-xs sm:text-sm font-semibold text-white border border-white/15 transition flex items-center gap-1.5">
+          <span id="bgSwatchDot" class="w-3.5 h-3.5 rounded-full border border-white/60 shadow-sm" style="background: #0a4d3a;"></span>
+          <span>BG Color</span>
+        </button>
+
+        <div id="bgPickerPopover" onclick="event.stopPropagation()"
+          class="hidden fixed sm:absolute right-2 sm:right-0 mt-2 w-[calc(100vw-1rem)] max-w-[296px] sm:w-72 rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-white/20 shadow-2xl p-3.5 z-50 space-y-3 text-left">
+          <div class="flex items-center justify-between border-b border-white/10 pb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Table & Backdrop Color</span>
+            <button onclick="BgTheme.togglePopover(null, false)" class="text-xs text-slate-400 hover:text-white font-bold px-1.5 py-0.5 rounded">✕</button>
+          </div>
+
+          <!-- Curated Presets Grid -->
+          <div id="bgPresetsGrid" class="grid grid-cols-2 gap-1.5"></div>
+
+          <!-- Custom Hex Color Input -->
+          <div class="pt-2 border-t border-white/10 flex items-center justify-between gap-2">
+            <label for="customBgColorInput" class="text-xs font-semibold text-slate-200">Custom Color</label>
+            <div class="flex items-center gap-2">
+              <span id="customBgHexLabel" class="font-mono text-[11px] text-amber-300 uppercase">#0A4D3A</span>
+              <input id="customBgColorInput" type="color" value="#0a4d3a"
+                oninput="BgTheme.applyCustomColor(this.value)"
+                class="w-9 h-8 rounded-lg cursor-pointer bg-transparent border border-white/25 p-0.5" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rules Button -->
+      <button onclick="UI.toggleModal('rulesModal', true)" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 text-xs sm:text-sm font-semibold text-white border border-white/15 transition">
+        Rules & Points
+      </button>
+
+      <!-- Leave / Home Button (shown in game) -->
+      <button id="btnLeaveGame" onclick="UI.confirmLeave()" class="hidden px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 active:scale-95 text-xs sm:text-sm font-semibold text-rose-200 border border-rose-400/30 transition">
+        Lobby
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- TOAST / INLINE NOTIFICATION BANNER                                    -->
+  <!-- ===================================================================== -->
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2 w-[92%] max-w-md"></div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: LOBBY & SETUP SCREEN                                          -->
+  <!-- ===================================================================== -->
+  <main id="lobbyScreen" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-2xl bg-emerald-950/75 backdrop-blur-xl border border-white/15 rounded-3xl shadow-2xl p-5 sm:p-8 space-y-6">
+      
+      <!-- Hero Intro -->
+      <div class="text-center space-y-1.5">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold">
+          <span>52-Card Classic</span> • <span>Aces 5 or 15 pts</span>
+        </div>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white">Play Rummy 500</h2>
+        <p class="text-xs sm:text-sm text-emerald-200/80 max-w-md mx-auto">
+          Play solo against a smart bot or invite up to 3 friends online via instant peer-to-peer room codes.
+        </p>
+      </div>
+
+      <!-- Player Name Input -->
+      <div class="bg-black/25 p-4 rounded-2xl border border-white/10 space-y-3">
+        <label class="block text-xs font-bold uppercase tracking-wider text-emerald-300">Your Display Name</label>
+        <input id="playerNameInput" type="text" maxlength="16" placeholder="Enter your name..."
+          class="w-full px-4 py-3 rounded-xl bg-white/10 border border-white/15 text-white placeholder-emerald-200/40 font-semibold focus:outline-none focus:border-amber-400 transition" />
+      </div>
+
+      <!-- Target Score Selector (100 - 1000 in increments of 100) -->
+      <div class="bg-black/25 p-4 rounded-2xl border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span class="block text-xs font-bold uppercase tracking-wider text-emerald-300">Winning Target Score</span>
+          <span class="text-xs text-emerald-200/70">Adjust in increments of 100 (100 – 1000)</span>
+        </div>
+        <div class="flex items-center justify-between sm:justify-end gap-3 bg-emerald-950/90 px-3 py-2 rounded-2xl border border-white/15">
+          <button onclick="Lobby.changeTargetScore(-100)" aria-label="Decrease target score"
+            class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 active:scale-90 font-bold text-lg text-amber-300 flex items-center justify-center transition">
+            −
+          </button>
+          <div class="min-w-[84px] text-center">
+            <span id="lobbyTargetScoreDisplay" class="text-2xl font-extrabold text-white">500</span>
+            <span class="block text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Points</span>
+          </div>
+          <button onclick="Lobby.changeTargetScore(100)" aria-label="Increase target score"
+            class="w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 active:scale-90 font-bold text-lg text-amber-300 flex items-center justify-center transition">
+            +
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode Selection Cards -->
+      <div id="modeSelectGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Solo vs Smart Bot -->
+        <div class="bg-gradient-to-br from-emerald-800/50 to-emerald-950/80 border border-emerald-400/25 rounded-2xl p-4 flex flex-col justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-base font-bold text-white">Solo vs Smart Bot</span>
+              <span class="text-xl">🤖</span>
+            </div>
+            <p class="text-xs text-emerald-200/75">Instant offline/online play against tactical AI opponents.</p>
+          </div>
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs text-emerald-200">
+              <span>Opponents:</span>
+              <div class="flex gap-1.5">
+                <button onclick="Lobby.setBotCount(1)" id="botCount1" class="bot-count-btn px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold">1 Bot</button>
+                <button onclick="Lobby.setBotCount(2)" id="botCount2" class="bot-count-btn px-2.5 py-1 rounded-lg bg-white/10 text-white font-semibold">2 Bots</button>
+                <button onclick="Lobby.setBotCount(3)" id="botCount3" class="bot-count-btn px-2.5 py-1 rounded-lg bg-white/10 text-white font-semibold">3 Bots</button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between text-xs text-emerald-200">
+              <span>Difficulty:</span>
+              <div class="flex gap-1.5">
+                <button onclick="Lobby.setBotDifficulty('easy')" id="botDiffEasy" class="bot-diff-btn px-2.5 py-1 rounded-lg bg-white/10 text-white font-semibold">Easy</button>
+                <button onclick="Lobby.setBotDifficulty('normal')" id="botDiffNormal" class="bot-diff-btn px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold">Normal</button>
+                <button onclick="Lobby.setBotDifficulty('hard')" id="botDiffHard" class="bot-diff-btn px-2.5 py-1 rounded-lg bg-white/10 text-white font-semibold">Hard</button>
+              </div>
+            </div>
+            <button onclick="Lobby.startSoloGame()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 transition">
+              Start Solo Game
+            </button>
+          </div>
+        </div>
+
+        <!-- Online Multiplayer (PeerJS) -->
+        <div class="bg-gradient-to-br from-sky-900/40 to-emerald-950/80 border border-sky-400/25 rounded-2xl p-4 flex flex-col justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="text-base font-bold text-white">Play With Friends</span>
+              <span class="text-xl">🌐</span>
+            </div>
+            <p class="text-xs text-emerald-200/75">Host a room and share your 5-letter code, or join a friend's room.</p>
+          </div>
+          <div class="space-y-2">
+            <button onclick="Network.hostRoom()" id="btnHostRoom" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm shadow-lg shadow-sky-500/20 transition">
+              Create Online Room
+            </button>
+            <div class="flex gap-2">
+              <input id="joinCodeInput" type="text" maxlength="8" placeholder="ROOM CODE"
+                class="w-full px-3 py-2 rounded-xl bg-black/35 border border-white/15 text-center uppercase font-mono font-bold tracking-widest text-sm text-white placeholder-white/30 focus:outline-none focus:border-sky-400" />
+              <button onclick="Network.joinRoom()" id="btnJoinRoom" class="px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-95 text-white font-bold text-sm border border-white/15 transition">
+                Join
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Multiplayer Waiting Room Panel (Hidden until hosting or joined) -->
+      <div id="multiplayerRoomPanel" class="hidden bg-black/35 border border-sky-400/30 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
+          <div>
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-300">Online Room Lobby</span>
+            <div class="flex items-center gap-2 mt-1">
+              <span id="roomCodeDisplay" class="font-mono text-2xl font-extrabold tracking-widest text-amber-400">-----</span>
+              <button onclick="Network.copyRoomCode()" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-xs font-semibold text-white border border-white/15 transition">
+                Copy Code
+              </button>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span id="netStatusDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="netStatusText" class="text-emerald-200 font-medium">Connected</span>
+          </div>
+        </div>
+
+        <!-- Connected Players List -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-xs text-emerald-200/80 font-semibold">
+            <span>Players in Room (2–4)</span>
+            <span id="roomTargetInfo">Target: 500 pts</span>
+          </div>
+          <ul id="lobbyPlayerList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></ul>
+        </div>
+
+        <!-- Host Controls vs Guest Waiting Message -->
+        <div id="hostRoomActions" class="hidden flex flex-col sm:flex-row gap-2.5 pt-2">
+          <button onclick="Network.startMultiplayerGame()" id="btnStartMpGame" class="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-extrabold text-sm shadow-lg transition">
+            Start Match
+          </button>
+          <button onclick="Network.disconnect()" class="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-rose-200 transition">
+            Cancel Room
+          </button>
+        </div>
+        <div id="guestRoomActions" class="hidden flex items-center justify-between pt-2">
+          <span class="text-xs text-sky-200 animate-pulse font-medium">Waiting for host to start the match...</span>
+          <button onclick="Network.disconnect()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold text-rose-200 transition">
+            Leave
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: ACTIVE GAME TABLE                                             -->
+  <!-- ===================================================================== -->
+  <section id="gameScreen" class="hidden flex-1 flex flex-col justify-between max-w-6xl w-full mx-auto px-2.5 sm:px-5 py-2 sm:py-3 gap-2">
+
+    <!-- 1. OPPONENTS & SCOREBOARD STRIP -->
+    <div id="opponentsBar" class="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2">
+      <!-- Populated dynamically with player score badges, card counts, and active turn glow -->
+    </div>
+
+    <!-- 2. CENTER TABLE: STOCK, DISCARD PILE & COMMUNITY MELDS -->
+    <div class="flex-1 flex flex-col gap-2.5 min-h-0">
+
+      <!-- Stock & Discard Piles Row -->
+      <div class="bg-black/25 border border-white/10 rounded-2xl p-2.5 sm:p-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+        
+        <!-- Left: Stock Pile & Top/Fanned Discard Pile -->
+        <div class="flex items-center gap-3 sm:gap-5 w-full sm:w-auto justify-center sm:justify-start">
+          
+          <!-- Stock Deck -->
+          <div class="flex flex-col items-center gap-1">
+            <button id="stockPileBtn" onclick="GameActions.drawFromStock()"
+              class="playing-card card-back flex flex-col items-center justify-center relative group active:scale-95">
+              <span class="bg-slate-950/80 text-white text-xs font-extrabold px-2 py-0.5 rounded-full border border-white/20">
+                <span id="stockCountText">52</span>
+              </span>
+              <span class="text-[10px] text-sky-200 font-bold mt-1 uppercase tracking-wider">Stock</span>
+            </button>
+            <span class="text-[10px] text-emerald-200/75 font-semibold">Draw 1</span>
+          </div>
+
+          <!-- Discard Pile (Interactive Fanned View so players can pick deeper cards!) -->
+          <div class="flex flex-col items-start gap-1 flex-1 sm:flex-initial max-w-[230px] sm:max-w-[360px]">
+            <div id="discardPileContainer" class="flex items-center overflow-x-auto no-scrollbar py-1 px-1 min-h-[102px] sm:min-h-[118px] w-full bg-black/20 rounded-xl border border-white/10">
+              <!-- Discard cards rendered here; tapping any card picks up from that card to top -->
+            </div>
+            <div class="flex items-center justify-between gap-2 w-full px-1">
+              <span class="text-[10px] text-emerald-200/80 font-semibold">Discard (Tap card to take)</span>
+              <div class="flex items-center gap-2">
+                <button id="btnViewAllDiscard" onclick="UI.openDiscardInspector()" class="hidden text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 border border-amber-400/30 transition">
+                  View All
+                </button>
+                <span id="discardCountText" class="text-[10px] text-amber-300 font-bold">0 cards</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Right: Turn Status Banner & Quick Meld/Undo Controls -->
+        <div class="flex flex-col items-center sm:items-end justify-center gap-2 w-full sm:w-auto text-center sm:text-right">
+          <div id="turnBanner" class="px-3.5 py-2 rounded-xl bg-emerald-900/90 border border-emerald-400/30 text-xs sm:text-sm font-bold text-white shadow">
+            Waiting for turn...
+          </div>
+          <p id="turnHintText" class="text-[11px] text-emerald-200/80 max-w-xs">
+            Draw from the Stock or take from the Discard pile to begin your turn.
+          </p>
+          <!-- Undo Deep Discard Pickup Button (only shown if player took >1 card from discard and hasn't melded yet) -->
+          <button id="btnUndoDiscardDraw" onclick="GameActions.undoDiscardDraw()"
+            class="hidden px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold transition">
+            ↩ Undo Discard Pickup
+          </button>
+        </div>
+      </div>
+
+      <!-- Table Melds Area (Scrollable grid of melded Sets & Runs) -->
+      <div class="flex-1 bg-black/20 border border-white/10 rounded-2xl p-2.5 sm:p-3.5 overflow-y-auto min-h-[120px]">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Table Melds (Tap a meld to Lay Off selected cards)</span>
+          <span id="tablePointsSummary" class="text-xs font-semibold text-amber-300">Your Table Pts: 0</span>
+        </div>
+        <div id="tableMeldsGrid" class="flex flex-wrap gap-2.5 items-start">
+          <div class="w-full text-center py-6 text-xs text-emerald-200/50 italic">
+            No melds on the table yet. Form 3+ of a kind or a 3+ suited run to meld!
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 3. PLAYER HAND & ACTION BAR -->
+    <div class="bg-emerald-950/90 backdrop-blur-md border border-white/15 rounded-2xl p-2.5 sm:p-3.5 shadow-2xl space-y-2.5">
+      
+      <!-- Top Hand Utility Bar: Hand Points Preview, Reorder Arrows, Sort Helpers -->
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-white/15">
+            <span class="text-amber-300 font-extrabold">🃏</span>
+            <span class="font-bold text-white">Your Hand:</span>
+            <span id="myHandCountBadge" class="px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 font-extrabold text-[11px]">7 cards</span>
+          </div>
+          <span id="myDeadwoodBadge" class="px-2 py-1 rounded-lg bg-rose-500/20 border border-rose-400/30 text-rose-200 font-semibold">
+            Hand Penalty: 0 pts
+          </span>
+        </div>
+
+        <!-- Rearrange & Sort Controls (Mobile-friendly tap buttons + Drag & Drop) -->
+        <div class="flex items-center gap-1.5">
+          <button onclick="HandManager.moveSelected(-1)" title="Move selected card left"
+            class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white font-bold border border-white/10">
+            ◀ Move
+          </button>
+          <button onclick="HandManager.moveSelected(1)" title="Move selected card right"
+            class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-white font-bold border border-white/10">
+            Move ▶
+          </button>
+          <button onclick="HandManager.sortByRank()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-emerald-200 font-semibold border border-white/10">
+            Sort Rank
+          </button>
+          <button onclick="HandManager.sortBySuit()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 text-emerald-200 font-semibold border border-white/10">
+            Sort Suit
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Player Hand Strip (Supports Drag-and-Drop & Tap Selection) -->
+      <div id="playerHandContainer" class="flex items-center justify-start sm:justify-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pt-4 pb-1.5 px-1 min-h-[120px] sm:min-h-[136px]">
+        <!-- Cards rendered dynamically -->
+      </div>
+
+      <!-- Primary Action Buttons -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-3 pt-1">
+        <button id="btnMeldSelected" onclick="GameActions.meldSelected()" disabled
+          class="py-2.5 sm:py-3 px-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 disabled:pointer-events-none active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm shadow transition">
+          Meld New (<span id="meldPreviewPts">0</span> pts)
+        </button>
+
+        <button id="btnLayOffSelected" onclick="GameActions.layOffSelected()" disabled
+          class="py-2.5 sm:py-3 px-2 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-40 disabled:pointer-events-none active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm shadow transition">
+          Lay Off Card
+        </button>
+
+        <button id="btnDiscardSelected" onclick="GameActions.discardSelected()" disabled
+          class="py-2.5 sm:py-3 px-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:pointer-events-none active:scale-95 text-slate-950 font-extrabold text-xs sm:text-sm shadow transition">
+          Discard (End Turn)
+        </button>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: ROUND SUMMARY & GAME WINNER                                  -->
+  <!-- ===================================================================== -->
+  <div id="roundSummaryModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-emerald-950 border border-white/20 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+      <div class="text-center space-y-1">
+        <span id="roundModalBadge" class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold uppercase tracking-wider">
+          Round Complete
+        </span>
+        <h3 id="roundModalTitle" class="font-display text-2xl sm:text-3xl font-extrabold text-white">Round 1 Results</h3>
+        <p id="roundModalReason" class="text-xs sm:text-sm text-emerald-200/80">Player went out!</p>
+      </div>
+
+      <!-- Score Breakdown Table -->
+      <div class="bg-black/30 rounded-2xl border border-white/10 overflow-hidden">
+        <table class="w-full text-left text-xs sm:text-sm">
+          <thead class="bg-white/5 text-emerald-300 text-[11px] uppercase">
+            <tr>
+              <th class="py-2.5 px-3">Player</th>
+              <th class="py-2.5 px-2 text-right">Melded</th>
+              <th class="py-2.5 px-2 text-right">Hand</th>
+              <th class="py-2.5 px-2 text-right">Round</th>
+              <th class="py-2.5 px-3 text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody id="roundScoresBody" class="divide-y divide-white/10 font-medium">
+            <!-- Populated dynamically -->
+          </tbody>
+        </table>
+      </div>
+
+      <div id="roundModalActions" class="flex flex-col sm:flex-row gap-2.5">
+        <button id="btnNextRound" onclick="GameEngine.nextRound()" class="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-extrabold text-sm shadow-lg transition">
+          Deal Next Hand
+        </button>
+        <button onclick="UI.returnToLobby()" class="px-4 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition">
+          Back to Lobby
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: RULES & CUSTOM SCORING GUIDE                                 -->
+  <!-- ===================================================================== -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-emerald-950 border border-white/20 rounded-3xl max-w-lg w-full max-h-[88dvh] flex flex-col shadow-2xl">
+      <div class="p-5 border-b border-white/10 flex items-center justify-between">
+        <h3 class="font-display text-xl font-extrabold text-white">Rummy 500 Rules & Scoring</h3>
+        <button onclick="UI.toggleModal('rulesModal', false)" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold">✕</button>
+      </div>
+      
+      <div class="p-5 overflow-y-auto space-y-4 text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
+        <div class="bg-black/30 p-3.5 rounded-2xl border border-amber-400/25 space-y-2">
+          <h4 class="font-bold text-amber-300 uppercase tracking-wider text-xs">Card Point Values</h4>
+          <ul class="space-y-1.5">
+            <li>• <strong class="text-white">2 through 9:</strong> <span class="text-amber-300 font-bold">5 points</span> each</li>
+            <li>• <strong class="text-white">10, J, Q, K:</strong> <span class="text-amber-300 font-bold">10 points</span> each</li>
+            <li>• <strong class="text-white">Ace (Low Run):</strong> <span class="text-emerald-300 font-bold">5 points</span> when used as low card (e.g., <code class="bg-white/10 px-1.5 py-0.5 rounded">A-2-3</code>)</li>
+            <li>• <strong class="text-white">Ace (High Run / Set / Hand):</strong> <span class="text-amber-300 font-bold">15 points</span> when used high (<code class="bg-white/10 px-1.5 py-0.5 rounded">Q-K-A</code>), in a set of Aces (<code class="bg-white/10 px-1.5 py-0.5 rounded">A♠ A♥ A♦</code>), or left in your hand at round end.</li>
+          </ul>
+        </div>
+
+        <div class="space-y-1.5">
+          <h4 class="font-bold text-white">Setup & Deal</h4>
+          <p>Standard 52-card deck with <strong>no jokers</strong>. Every player is dealt <strong>7 cards</strong>. Set the target score in the lobby from <strong>100 to 1,000</strong> (default 500).</p>
+        </div>
+
+        <div class="space-y-1.5">
+          <h4 class="font-bold text-white">Turn Structure</h4>
+          <p><strong>1. Draw:</strong> Draw 1 card from the Stock pile, OR tap any card in the Discard pile to take it and all cards above it. If you take more than just the top discard card, you <strong>must immediately meld</strong> the deepest card you picked up on that same turn.</p>
+          <p><strong>2. Meld & Lay Off:</strong> Lay down 3+ cards of the same rank (Set) or 3+ consecutive cards of the same suit (Run—no wrap-around like K-A-2). You can also add single matching cards onto any meld already on the table.</p>
+          <p><strong>3. Discard:</strong> End your turn by discarding 1 card (unless you meld your final card to go out!).</p>
+        </div>
+
+        <div class="space-y-1.5">
+          <h4 class="font-bold text-white">Rearranging Your Cards</h4>
+          <p>Drag and drop cards directly in your hand, or tap a card and use the <strong>◀ Move / Move ▶</strong> buttons or <strong>Sort</strong> helpers.</p>
+        </div>
+      </div>
+
+      <div class="p-4 border-t border-white/10">
+        <button onclick="UI.toggleModal('rulesModal', false)" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm">
+          Got It
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 3: CONFIRM LEAVE DIALOG (NO NATIVE confirm())                   -->
+  <!-- ===================================================================== -->
+  <div id="confirmLeaveModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-emerald-950 border border-white/20 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 text-center">
+      <h3 class="font-display text-xl font-extrabold text-white">Leave Current Match?</h3>
+      <p class="text-xs sm:text-sm text-emerald-200/80">Your current game progress will be lost and you will return to the lobby.</p>
+      <div class="flex gap-3 pt-2">
+        <button onclick="UI.toggleModal('confirmLeaveModal', false)" class="flex-1 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm">
+          Stay
+        </button>
+        <button onclick="UI.returnToLobby()" class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-sm">
+          Leave Match
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 4: FULL DISCARD PILE INSPECTOR                                  -->
+  <!-- ===================================================================== -->
+  <div id="discardInspectorModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-emerald-950 border border-white/20 rounded-3xl max-w-2xl w-full max-h-[85dvh] flex flex-col shadow-2xl">
+      <div class="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between gap-2">
+        <div>
+          <h3 class="font-display text-lg sm:text-xl font-extrabold text-white">All Discard Pile Cards</h3>
+          <p class="text-xs text-emerald-200/80">Tap any card to take it and every card on top of it (when it's your draw phase).</p>
+        </div>
+        <button onclick="UI.toggleModal('discardInspectorModal', false)" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold shrink-0">✕</button>
+      </div>
+      <div id="discardInspectorGrid" class="p-4 sm:p-5 overflow-y-auto grid grid-cols-4 sm:grid-cols-6 gap-2.5 sm:gap-3">
+        <!-- Populated dynamically -->
+      </div>
+      <div class="p-3.5 border-t border-white/10 flex items-center justify-between text-xs text-emerald-200/80">
+        <span id="discardInspectorSummary">0 cards in discard</span>
+        <button onclick="UI.toggleModal('discardInspectorModal', false)" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION JAVASCRIPT                                                -->
+  <!-- ===================================================================== -->
+  <script>
+    /**
+     * =========================================================================
+     * 1. CONSTANTS, SUITS & RUMMY 500 POINT RULES
+     * =========================================================================
+     */
+    const SUITS = [
+      { id: 'S', symbol: '♠', name: 'Spades', color: 'suit-S', hex: '#111827', tint: '#f1f5f9' },
+      { id: 'C', symbol: '♣', name: 'Clubs', color: 'suit-C', hex: '#065f46', tint: '#d1fae5' },
+      { id: 'H', symbol: '♥', name: 'Hearts', color: 'suit-H', hex: '#dc2626', tint: '#fee2e2' },
+      { id: 'D', symbol: '♦', name: 'Diamonds', color: 'suit-D', hex: '#ea580c', tint: '#ffedd5' }
+    ];
+
+    const RANKS = [
+      { rank: 1, label: 'A' },
+      { rank: 2, label: '2' },
+      { rank: 3, label: '3' },
+      { rank: 4, label: '4' },
+      { rank: 5, label: '5' },
+      { rank: 6, label: '6' },
+      { rank: 7, label: '7' },
+      { rank: 8, label: '8' },
+      { rank: 9, label: '9' },
+      { rank: 10, label: '10' },
+      { rank: 11, label: 'J' },
+      { rank: 12, label: 'Q' },
+      { rank: 13, label: 'K' }
+    ];
+
+    const Rules = {
+      /**
+       * Unmelded card points in hand (deadwood):
+       * - 2..9 = 5 pts
+       * - 10, J, Q, K = 10 pts
+       * - A = 15 pts
+       */
+      getHandCardPoints(card) {
+        if (!card) return 0;
+        if (card.rank === 1) return 15;
+        if (card.rank >= 2 && card.rank <= 9) return 5;
+        return 10;
+      },
+
+      /**
+       * Melded card points:
+       * - 2..9 = 5 pts
+       * - 10..K = 10 pts
+       * - A = 5 pts if used low in a run (aceMode === 'low', e.g., A-2-3),
+       *       15 pts if used high in a run (aceMode === 'high', e.g., Q-K-A) or in a set.
+       */
+      getMeldedCardPoints(card, meldType = 'set', aceMode = 'high') {
+        if (!card) return 0;
+        if (card.rank === 1) {
+          return (meldType === 'run' && aceMode === 'low') ? 5 : 15;
+        }
+        if (card.rank >= 2 && card.rank <= 9) return 5;
+        return 10;
+      },
+
+      /**
+       * Creates a shuffled 52-card deck with no jokers.
+       */
+      createShuffledDeck() {
+        const deck = [];
+        for (const suit of SUITS) {
+          for (const r of RANKS) {
+            deck.push({
+              id: `${r.label}${suit.id}-${Math.random().toString(36).slice(2, 7)}`,
+              rank: r.rank,
+              label: r.label,
+              suit: suit.id
+            });
+          }
+        }
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [deck[i], deck[j]] = [deck[j], deck[i]];
+        }
+        return deck;
+      },
+
+      /**
+       * Evaluates whether a set of 3+ cards forms a valid Set or Run.
+       * Returns { valid, type, cards, aceMode, points }.
+       */
+      validateMeld(cards) {
+        if (!Array.isArray(cards) || cards.length < 3) {
+          return { valid: false, points: 0 };
+        }
+
+        // 1. Check Set (3 or 4 cards of identical rank, distinct suits)
+        // 2. Check Run (3+ cards of same suit in consecutive order; Ace can be low [1] or high [14], NEVER wrap-around like K-A-2)
+        const firstSuit = cards[0].suit;
+        const allSameSuit = cards.every(c => c.suit === firstSuit);
+        const uniqueRanks = new Set(cards.map(c => c.rank)).size === cards.length;
+        if (allSameSuit && uniqueRanks) {
+          const hasAce = cards.some(c => c.rank === 1);
+          const hasKing = cards.some(c => c.rank === 13);
+          const hasTwo = cards.some(c => c.rank === 2);
+
+          // Explicitly disallow wrap-around sequences containing K, A, and 2 (e.g. K-A-2)
+          const isWrapAround = hasAce && hasKing && hasTwo;
+
+          // Try Low-Ace mode: A = 1, 2 = 2, ..., K = 13 (blocked if wrap-around)
+          if (!isWrapAround) {
+            const lowSorted = [...cards].sort((a, b) => a.rank - b.rank);
+            const isLowConsecutive = lowSorted.every((c, idx) =>
+              idx === 0 ? true : c.rank === lowSorted[idx - 1].rank + 1
+            );
+            if (isLowConsecutive) {
+              const aceMode = hasAce ? 'low' : 'none';
+              const points = lowSorted.reduce((s, c) => s + this.getMeldedCardPoints(c, 'run', aceMode), 0);
+              return {
+                valid: true,
+                type: 'run',
+                cards: lowSorted,
+                aceMode,
+                points
+              };
+            }
+          }
+
+          // Try High-Ace mode: 2 = 2, ..., K = 13, A = 14 (blocked if wrap-around)
+          if (!isWrapAround) {
+            const highVal = (rank) => (rank === 1 ? 14 : rank);
+            const highSorted = [...cards].sort((a, b) => highVal(a.rank) - highVal(b.rank));
+            const isHighConsecutive = highSorted.every((c, idx) =>
+              idx === 0 ? true : highVal(c.rank) === highVal(highSorted[idx - 1].rank) + 1
+            );
+            if (isHighConsecutive) {
+              const aceMode = hasAce ? 'high' : 'none';
+              const points = highSorted.reduce((s, c) => s + this.getMeldedCardPoints(c, 'run', aceMode), 0);
+              return {
+                valid: true,
+                type: 'run',
+                cards: highSorted,
+                aceMode,
+                points
+              };
+            }
+          }
+        }
+
+        return { valid: false, points: 0 };
+      },
+
+      /**
+       * Validates laying off 1 or more selected cards onto an existing meld on the table.
+       */
+      validateLayOff(meld, cardsToAdd) {
+        if (!meld || !Array.isArray(cardsToAdd) || cardsToAdd.length === 0) {
+          return { valid: false };
+        }
+        const combined = [...meld.cards, ...cardsToAdd];
+
+        if (meld.type === 'set') {
+          const targetRank = meld.cards[0].rank;
+          const allMatchRank = combined.every(c => c.rank === targetRank);
+          const distinctSuits = new Set(combined.map(c => c.suit)).size === combined.length;
+          if (allMatchRank && distinctSuits && combined.length <= 4) {
+            return { valid: true, cards: combined, aceMode: meld.aceMode };
+          }
+          return { valid: false };
+        }
+
+        if (meld.type === 'run') {
+          const targetSuit = meld.cards[0].suit;
+          const allMatchSuit = combined.every(c => c.suit === targetSuit);
+          const distinctRanks = new Set(combined.map(c => c.rank)).size === combined.length;
+          if (!allMatchSuit || !distinctRanks) return { valid: false };
+
+          // Prevent wrap-around lay-offs like adding 2 onto Q-K-A or adding A onto K-2-3
+          const hasAce = combined.some(c => c.rank === 1);
+          const hasKing = combined.some(c => c.rank === 13);
+          const hasTwo = combined.some(c => c.rank === 2);
+          if (hasAce && hasKing && hasTwo) return { valid: false };
+
+          const valFn = (rank) => (rank === 1 && meld.aceMode === 'high' ? 14 : rank);
+          const sorted = [...combined].sort((a, b) => valFn(a.rank) - valFn(b.rank));
+          const consecutive = sorted.every((c, idx) =>
+            idx === 0 ? true : valFn(c.rank) === valFn(sorted[idx - 1].rank) + 1
+          );
+          if (consecutive) {
+            return { valid: true, cards: sorted, aceMode: meld.aceMode };
+          }
+        }
+
+        return { valid: false };
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 2. APPLICATION STATE & CUSTOM HAND ORDERING
+     * =========================================================================
+     */
+    const AppState = {
+      myId: 'local-' + Math.random().toString(36).slice(2, 8),
+      myName: 'Player 1',
+      targetScore: 500,
+      botCount: 1,
+      botDifficulty: 'normal', // 'easy' | 'normal' | 'hard'
+      isHost: true,
+      mode: 'solo', // 'solo' | 'multiplayer'
+      game: null,
+      selectedCardIds: new Set(),
+      customHandOrder: [], // Array of card IDs representing user's custom arrangement
+      draggedCardId: null
+    };
+
+    const HandManager = {
+      getMyPlayer() {
+        if (!AppState.game) return null;
+        return AppState.game.players.find(p => p.id === AppState.myId) || null;
+      },
+
+      /**
+       * Returns current player's hand sorted by customHandOrder while keeping any newly
+       * drawn/picked-up cards in place and pruning removed cards.
+       */
+      getOrderedMyHand() {
+        const me = this.getMyPlayer();
+        if (!me) return [];
+        const handMap = new Map(me.hand.map(c => [c.id, c]));
+        const ordered = [];
+
+        for (const id of AppState.customHandOrder) {
+          if (handMap.has(id)) {
+            ordered.push(handMap.get(id));
+            handMap.delete(id);
+          }
+        }
+        // Append any cards not yet in customHandOrder
+        for (const card of me.hand) {
+          if (handMap.has(card.id)) {
+            ordered.push(card);
+          }
+        }
+        AppState.customHandOrder = ordered.map(c => c.id);
+        return ordered;
+      },
+
+      syncOrderWithHand() {
+        const ordered = this.getOrderedMyHand();
+        AppState.customHandOrder = ordered.map(c => c.id);
+      },
+
+      toggleSelect(cardId) {
+        if (AppState.selectedCardIds.has(cardId)) {
+          AppState.selectedCardIds.delete(cardId);
+        } else {
+          AppState.selectedCardIds.add(cardId);
+        }
+        UI.renderHandAndActions();
+      },
+
+      moveSelected(delta) {
+        const ordered = this.getOrderedMyHand();
+        if (ordered.length < 2 || AppState.selectedCardIds.size === 0) return;
+
+        const ids = ordered.map(c => c.id);
+        if (delta < 0) {
+          for (let i = 1; i < ids.length; i++) {
+            if (AppState.selectedCardIds.has(ids[i]) && !AppState.selectedCardIds.has(ids[i - 1])) {
+              [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]];
+            }
+          }
+        } else if (delta > 0) {
+          for (let i = ids.length - 2; i >= 0; i--) {
+            if (AppState.selectedCardIds.has(ids[i]) && !AppState.selectedCardIds.has(ids[i + 1])) {
+              [ids[i], ids[i + 1]] = [ids[i + 1], ids[i]];
+            }
+          }
+        }
+        AppState.customHandOrder = ids;
+        UI.renderHandAndActions();
+      },
+
+      reorderByDrag(sourceId, targetId) {
+        if (!sourceId || !targetId || sourceId === targetId) return;
+        const ids = this.getOrderedMyHand().map(c => c.id);
+        const fromIdx = ids.indexOf(sourceId);
+        const toIdx = ids.indexOf(targetId);
+        if (fromIdx === -1 || toIdx === -1) return;
+        const [moved] = ids.splice(fromIdx, 1);
+        ids.splice(toIdx, 0, moved);
+        AppState.customHandOrder = ids;
+        UI.renderHandAndActions();
+      },
+
+      sortByRank() {
+        const sorted = [...this.getOrderedMyHand()].sort((a, b) =>
+          a.rank !== b.rank ? a.rank - b.rank : a.suit.localeCompare(b.suit)
+        );
+        AppState.customHandOrder = sorted.map(c => c.id);
+        UI.renderHandAndActions();
+      },
+
+      sortBySuit() {
+        const suitOrder = { S: 0, C: 1, H: 2, D: 3 };
+        const sorted = [...this.getOrderedMyHand()].sort((a, b) =>
+          suitOrder[a.suit] !== suitOrder[b.suit]
+            ? suitOrder[a.suit] - suitOrder[b.suit]
+            : a.rank - b.rank
+        );
+        AppState.customHandOrder = sorted.map(c => c.id);
+        UI.renderHandAndActions();
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 3. LOBBY & SCORE TARGET (100 - 1000 BY 100s) CONTROLLER
+     * =========================================================================
+     */
+    const Lobby = {
+      init() {
+        const nameInput = document.getElementById('playerNameInput');
+        const savedName = localStorage.getItem('rummy500_player_name');
+        AppState.myName = (savedName && savedName.trim()) || 'Player 1';
+        if (nameInput) {
+          nameInput.value = AppState.myName;
+          nameInput.addEventListener('input', (e) => {
+            const val = e.target.value.trim() || 'Player 1';
+            AppState.myName = val;
+            localStorage.setItem('rummy500_player_name', val);
+            if (AppState.mode === 'multiplayer') {
+              Network.broadcastRoomInfo();
+            }
+          });
+        }
+        this.updateTargetScoreDisplay();
+        this.setBotCount(AppState.botCount);
+      },
+
+      changeTargetScore(delta) {
+        const next = Math.max(100, Math.min(1000, AppState.targetScore + delta));
+        AppState.targetScore = next;
+        this.updateTargetScoreDisplay();
+        if (AppState.mode === 'multiplayer' && AppState.isHost) {
+          Network.broadcastRoomInfo();
+        }
+      },
+
+      updateTargetScoreDisplay() {
+        const el = document.getElementById('lobbyTargetScoreDisplay');
+        if (el) el.textContent = AppState.targetScore;
+        const roomInfo = document.getElementById('roomTargetInfo');
+        if (roomInfo) roomInfo.textContent = `Target: ${AppState.targetScore} pts`;
+        const headerVal = document.getElementById('headerTargetValue');
+        if (headerVal) headerVal.textContent = `${AppState.targetScore} pts`;
+      },
+
+      setBotCount(count) {
+        AppState.botCount = Math.max(1, Math.min(3, count));
+        [1, 2, 3].forEach(n => {
+          const btn = document.getElementById(`botCount${n}`);
+          if (!btn) return;
+          if (n === AppState.botCount) {
+            btn.className = 'bot-count-btn px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold';
+          } else {
+            btn.className = 'bot-count-btn px-2.5 py-1 rounded-lg bg-white/10 text-white font-semibold';
+          }
+        });
+      },
+
+      setBotDifficulty(level) {
+        const valid = ['easy', 'normal', 'hard'].includes(level) ? level : 'normal';
+        AppState.botDifficulty = valid;
+        ['easy', 'normal', 'hard'].forEach(lvl => {
+          const idMap = { easy: 'botDiffEasy', normal: 'botDiffNormal', hard: 'botDiffHard' };
+          const btn = document.getElementById(idMap[lvl]);
+          if (!btn) return;
+          if (lvl === valid) {
+            btn.className = 'bot-diff-btn px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold';
+          } else {
+            btn.className = 'bot-diff-btn px-2.5 py-1 rounded-lg bg-white/10 text-white font-semibold';
+          }
+        });
+      },
+
+      startSoloGame() {
+        const nameInput = document.getElementById('playerNameInput');
+        if (nameInput && nameInput.value.trim()) {
+          AppState.myName = nameInput.value.trim();
+          localStorage.setItem('rummy500_player_name', AppState.myName);
+        }
+        AppState.mode = 'solo';
+        AppState.isHost = true;
+        const botNames = ['Atlas Bot', 'Nova Bot', 'Echo Bot'];
+        const players = [
+          { id: AppState.myId, name: AppState.myName, isBot: false, totalScore: 0, hand: [], meldedCards: [] }
+        ];
+        for (let i = 0; i < AppState.botCount; i++) {
+          players.push({
+            id: `bot-${i + 1}`,
+            name: botNames[i],
+            isBot: true,
+            totalScore: 0,
+            hand: [],
+            meldedCards: []
+          });
+        }
+        GameEngine.createNewMatch(players, AppState.targetScore);
+        UI.showGameScreen();
+        UI.renderAll();
+        GameEngine.scheduleBotTurnIfNeeded();
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 4. CORE GAME ENGINE & ROUND SCORING
+     * =========================================================================
+     */
+    const GameEngine = {
+      botTimer: null,
+
+      createNewMatch(roster, targetScore) {
+        clearTimeout(this.botTimer);
+        AppState.game = {
+          targetScore,
+          roundNumber: 0,
+          dealerIndex: 0,
+          currentTurnIndex: 0,
+          turnPhase: 'DRAW', // 'DRAW' | 'PLAY' | 'ROUND_OVER'
+          stock: [],
+          discard: [],
+          melds: [],
+          mustMeldCardId: null,
+          discardUndoSnapshot: null,
+          roundSummary: null,
+          players: roster.map(p => ({
+            id: p.id,
+            name: p.name,
+            isBot: Boolean(p.isBot),
+            totalScore: p.totalScore || 0,
+            hand: [],
+            meldedCards: []
+          }))
+        };
+        this.startRound(1);
+      },
+
+      startRound(roundNum) {
+        const g = AppState.game;
+        if (!g) return;
+        clearTimeout(this.botTimer);
+
+        g.roundNumber = roundNum;
+        g.turnPhase = 'DRAW';
+        g.melds = [];
+        g.mustMeldCardId = null;
+        g.discardUndoSnapshot = null;
+        g.roundSummary = null;
+        AppState.selectedCardIds.clear();
+
+        const deck = Rules.createShuffledDeck();
+        for (const p of g.players) {
+          p.hand = deck.splice(0, 7); // Always deal 7 cards per player
+          p.meldedCards = [];
+        }
+
+        const firstDiscard = deck.pop();
+        g.discard = firstDiscard ? [firstDiscard] : [];
+        g.stock = deck;
+
+        g.dealerIndex = (roundNum - 1) % g.players.length;
+        g.currentTurnIndex = (g.dealerIndex + 1) % g.players.length;
+
+        const me = HandManager.getMyPlayer();
+        AppState.customHandOrder = me ? me.hand.map(c => c.id) : [];
+
+        this.publishState();
+        this.scheduleBotTurnIfNeeded();
+      },
+
+      nextRound() {
+        if (!AppState.isHost || !AppState.game) return;
+        UI.toggleModal('roundSummaryModal', false);
+        this.startRound(AppState.game.roundNumber + 1);
+      },
+
+      getCurrentPlayer() {
+        const g = AppState.game;
+        if (!g || !g.players.length) return null;
+        return g.players[g.currentTurnIndex];
+      },
+
+      isMyTurn() {
+        const curr = this.getCurrentPlayer();
+        return Boolean(curr && curr.id === AppState.myId);
+      },
+
+      ensureStockAvailable() {
+        const g = AppState.game;
+        if (g.stock.length > 0) return true;
+        if (g.discard.length <= 1) return false;
+
+        // Keep top discard card; reshuffle rest back into stock
+        const topCard = g.discard.pop();
+        const recycled = [...g.discard];
+        for (let i = recycled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [recycled[i], recycled[j]] = [recycled[j], recycled[i]];
+        }
+        g.stock = recycled;
+        g.discard = [topCard];
+        UI.toast('Reshuffled discard pile into a fresh Stock deck.', 'info');
+        return true;
+      },
+
+      drawFromStock(actorId = AppState.myId) {
+        const g = AppState.game;
+        if (!g || g.turnPhase !== 'DRAW') return false;
+        const curr = this.getCurrentPlayer();
+        if (!curr || curr.id !== actorId) return false;
+
+        if (!this.ensureStockAvailable()) {
+          this.endRound('Stock and discard piles are exhausted.');
+          return true;
+        }
+
+        const drawn = g.stock.pop();
+        curr.hand.push(drawn);
+        g.turnPhase = 'PLAY';
+        g.mustMeldCardId = null;
+        g.discardUndoSnapshot = null;
+
+        if (actorId === AppState.myId) {
+          HandManager.syncOrderWithHand();
+          UI.toast(`Drew ${drawn.label}${UI.getSuitMeta(drawn.suit).symbol} from Stock.`, 'info');
+        }
+
+        this.publishState();
+        return true;
+      },
+
+      drawFromDiscard(discardIndex, actorId = AppState.myId) {
+        const g = AppState.game;
+        if (!g || g.turnPhase !== 'DRAW') return false;
+        const curr = this.getCurrentPlayer();
+        if (!curr || curr.id !== actorId) return false;
+        if (discardIndex < 0 || discardIndex >= g.discard.length) return false;
+
+        const takenCards = g.discard.splice(discardIndex);
+        const deepestTaken = takenCards[0];
+        const tookMultiple = takenCards.length > 1;
+
+        const prevHandIds = curr.hand.map(c => c.id);
+        curr.hand.push(...takenCards);
+        g.turnPhase = 'PLAY';
+        g.mustMeldCardId = tookMultiple ? deepestTaken.id : null;
+
+        if (actorId === AppState.myId) {
+          g.discardUndoSnapshot = tookMultiple ? {
+            takenCardIds: takenCards.map(c => c.id),
+            prevHandIds
+          } : null;
+          HandManager.syncOrderWithHand();
+          if (tookMultiple) {
+            UI.toast(
+              `Picked up ${takenCards.length} discard cards — you must meld ${deepestTaken.label}${UI.getSuitMeta(deepestTaken.suit).symbol} this turn!`,
+              'warn'
+            );
+          } else {
+            UI.toast(`Took ${deepestTaken.label}${UI.getSuitMeta(deepestTaken.suit).symbol} from Discard.`, 'info');
+          }
+        }
+
+        this.publishState();
+        return true;
+      },
+
+      undoDiscardDraw(actorId = AppState.myId) {
+        const g = AppState.game;
+        if (!g || g.turnPhase !== 'PLAY' || !g.discardUndoSnapshot) return false;
+        const curr = this.getCurrentPlayer();
+        if (!curr || curr.id !== actorId) return false;
+
+        const { takenCardIds, prevHandIds } = g.discardUndoSnapshot;
+        const takenSet = new Set(takenCardIds);
+        const takenCards = curr.hand.filter(c => takenSet.has(c.id));
+        curr.hand = curr.hand.filter(c => !takenSet.has(c.id));
+        g.discard.push(...takenCards);
+        g.turnPhase = 'DRAW';
+        g.mustMeldCardId = null;
+        g.discardUndoSnapshot = null;
+
+        if (actorId === AppState.myId) {
+          AppState.selectedCardIds.clear();
+          AppState.customHandOrder = prevHandIds.filter(id => curr.hand.some(c => c.id === id));
+          UI.toast('Undid discard pickup.', 'info');
+        }
+
+        this.publishState();
+        return true;
+      },
+
+      meldCards(cardIds, actorId = AppState.myId) {
+        const g = AppState.game;
+        if (!g || g.turnPhase !== 'PLAY') return false;
+        const player = g.players.find(p => p.id === actorId);
+        if (!player || this.getCurrentPlayer().id !== actorId) return false;
+
+        const idSet = new Set(cardIds);
+        const chosen = player.hand.filter(c => idSet.has(c.id));
+        if (chosen.length !== cardIds.length) return false;
+
+        const check = Rules.validateMeld(chosen);
+        if (!check.valid) return false;
+
+        player.hand = player.hand.filter(c => !idSet.has(c.id));
+        const meldObj = {
+          id: `meld-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: check.type,
+          cards: check.cards,
+          aceMode: check.aceMode,
+          ownerId: player.id
+        };
+        g.melds.push(meldObj);
+
+        for (const c of check.cards) {
+          player.meldedCards.push({
+            card: c,
+            meldType: check.type,
+            aceMode: check.aceMode
+          });
+        }
+
+        if (g.mustMeldCardId && idSet.has(g.mustMeldCardId)) {
+          g.mustMeldCardId = null;
+        }
+        g.discardUndoSnapshot = null;
+
+        if (actorId === AppState.myId) {
+          idSet.forEach(id => AppState.selectedCardIds.delete(id));
+          HandManager.syncOrderWithHand();
+          UI.toast(`Melded a ${check.type.toUpperCase()} for +${check.points} pts!`, 'success');
+        }
+
+        // Going out immediately if hand is now empty
+        if (player.hand.length === 0) {
+          this.endRound(`${player.name} went out by melding their final card!`);
+          return true;
+        }
+
+        this.publishState();
+        return true;
+      },
+
+      layOffCards(meldId, cardIds, actorId = AppState.myId) {
+        const g = AppState.game;
+        if (!g || g.turnPhase !== 'PLAY') return false;
+        const player = g.players.find(p => p.id === actorId);
+        if (!player || this.getCurrentPlayer().id !== actorId) return false;
+
+        const meld = g.melds.find(m => m.id === meldId);
+        if (!meld) return false;
+
+        const idSet = new Set(cardIds);
+        const chosen = player.hand.filter(c => idSet.has(c.id));
+        if (chosen.length !== cardIds.length || chosen.length === 0) return false;
+
+        const check = Rules.validateLayOff(meld, chosen);
+        if (!check.valid) return false;
+
+        player.hand = player.hand.filter(c => !idSet.has(c.id));
+        meld.cards = check.cards;
+        meld.aceMode = check.aceMode;
+
+        for (const c of chosen) {
+          player.meldedCards.push({
+            card: c,
+            meldType: meld.type,
+            aceMode: meld.aceMode
+          });
+        }
+
+        if (g.mustMeldCardId && idSet.has(g.mustMeldCardId)) {
+          g.mustMeldCardId = null;
+        }
+        g.discardUndoSnapshot = null;
+
+        if (actorId === AppState.myId) {
+          idSet.forEach(id => AppState.selectedCardIds.delete(id));
+          HandManager.syncOrderWithHand();
+          UI.toast(`Laid off ${chosen.length} card${chosen.length > 1 ? 's' : ''}!`, 'success');
+        }
+
+        if (player.hand.length === 0) {
+          this.endRound(`${player.name} went out by laying off their final card!`);
+          return true;
+        }
+
+        this.publishState();
+        return true;
+      },
+
+      discardCard(cardId, actorId = AppState.myId) {
+        const g = AppState.game;
+        if (!g || g.turnPhase !== 'PLAY') return false;
+        const player = g.players.find(p => p.id === actorId);
+        if (!player || this.getCurrentPlayer().id !== actorId) return false;
+
+        if (g.mustMeldCardId) {
+          if (actorId === AppState.myId) {
+            UI.toast('You must meld the required discard card before discarding.', 'warn');
+          }
+          return false;
+        }
+
+        const idx = player.hand.findIndex(c => c.id === cardId);
+        if (idx === -1) return false;
+
+        const [discarded] = player.hand.splice(idx, 1);
+        g.discard.push(discarded);
+        g.discardUndoSnapshot = null;
+
+        if (actorId === AppState.myId) {
+          AppState.selectedCardIds.delete(cardId);
+          HandManager.syncOrderWithHand();
+        }
+
+        if (player.hand.length === 0) {
+          this.endRound(`${player.name} went out by discarding their last card!`);
+          return true;
+        }
+
+        g.currentTurnIndex = (g.currentTurnIndex + 1) % g.players.length;
+        g.turnPhase = 'DRAW';
+        g.mustMeldCardId = null;
+
+        this.publishState();
+        this.scheduleBotTurnIfNeeded();
+        return true;
+      },
+
+      endRound(reasonText) {
+        const g = AppState.game;
+        if (!g) return;
+        clearTimeout(this.botTimer);
+
+        const rows = g.players.map(p => {
+          const meldedPts = p.meldedCards.reduce(
+            (sum, entry) => sum + Rules.getMeldedCardPoints(entry.card, entry.meldType, entry.aceMode),
+            0
+          );
+          const handPenalty = p.hand.reduce(
+            (sum, c) => sum + Rules.getHandCardPoints(c),
+            0
+          );
+          const roundNet = meldedPts - handPenalty;
+          p.totalScore += roundNet;
+          return {
+            id: p.id,
+            name: p.name,
+            meldedPts,
+            handPenalty,
+            roundNet,
+            totalScore: p.totalScore
+          };
+        });
+
+        // Determine match winner if anyone reached/exceeded targetScore
+        const contenders = rows.filter(r => r.totalScore >= g.targetScore).sort((a, b) => b.totalScore - a.totalScore);
+        const matchWinner = contenders.length > 0 ? contenders[0] : null;
+
+        g.turnPhase = 'ROUND_OVER';
+        g.roundSummary = {
+          reasonText,
+          rows,
+          matchWinner
+        };
+
+        this.publishState();
+      },
+
+      publishState() {
+        UI.renderAll();
+        if (AppState.mode === 'multiplayer' && AppState.isHost) {
+          Network.broadcastGameState();
+        }
+      },
+
+      scheduleBotTurnIfNeeded() {
+        clearTimeout(this.botTimer);
+        const g = AppState.game;
+        if (!g || g.turnPhase === 'ROUND_OVER' || !AppState.isHost) return;
+        const curr = this.getCurrentPlayer();
+        if (!curr || !curr.isBot) return;
+
+        this.botTimer = setTimeout(() => this.runBotStep(curr.id), 750);
+      },
+
+      runBotStep(botId) {
+        const g = AppState.game;
+        if (!g || g.turnPhase === 'ROUND_OVER') return;
+        const bot = g.players.find(p => p.id === botId);
+        if (!bot || this.getCurrentPlayer().id !== botId) return;
+
+        const diff = AppState.botDifficulty || 'normal';
+
+        // Helper: find all valid 3-card or 4-card melds in a hand
+        const findCandidateMelds = (hand) => {
+          const found = [];
+          for (let i = 0; i < hand.length; i++) {
+            for (let j = i + 1; j < hand.length; j++) {
+              for (let k = j + 1; k < hand.length; k++) {
+                const trio = [hand[i], hand[j], hand[k]];
+                const check = Rules.validateMeld(trio);
+                if (check.valid) {
+                  found.push({ cards: trio, points: check.points });
+                }
+                for (let m = k + 1; m < hand.length; m++) {
+                  const quad = [hand[i], hand[j], hand[k], hand[m]];
+                  const qCheck = Rules.validateMeld(quad);
+                  if (qCheck.valid) {
+                    found.push({ cards: quad, points: qCheck.points });
+                  }
+                }
+              }
+            }
+          }
+          return found;
+        };
+
+        // Helper: score how useful a card is for building pairs/runs (higher = keep in Normal/Hard)
+        const cardSynergyScore = (card, hand) => {
+          let score = 0;
+          for (const other of hand) {
+            if (other.id === card.id) continue;
+            if (other.rank === card.rank) score += 6;
+            if (other.suit === card.suit && Math.abs(other.rank - card.rank) <= 2) score += 5;
+          }
+          return score;
+        };
+
+        if (g.turnPhase === 'DRAW') {
+          // Normal & Hard bots check if top discard immediately completes a meld or lay-off
+          if (diff !== 'easy' && g.discard.length > 0) {
+            const topCard = g.discard[g.discard.length - 1];
+            const testHand = [...bot.hand, topCard];
+            const completesMeld = findCandidateMelds(testHand).some(m => m.cards.some(c => c.id === topCard.id));
+            const completesLayOff = g.melds.some(m => Rules.validateLayOff(m, [topCard]).valid);
+            if (completesMeld || completesLayOff) {
+              this.drawFromDiscard(g.discard.length - 1, botId);
+              this.botTimer = setTimeout(() => this.runBotStep(botId), 650);
+              return;
+            }
+          }
+
+          this.drawFromStock(botId);
+          this.botTimer = setTimeout(() => this.runBotStep(botId), 650);
+          return;
+        }
+
+        // PLAY phase: meld cards
+        const candidateMelds = findCandidateMelds(bot.hand);
+        if (candidateMelds.length > 0) {
+          let chosenMeld = candidateMelds[0];
+          if (diff === 'normal') {
+            chosenMeld = candidateMelds.sort((a, b) => b.points - a.points)[0];
+          } else if (diff === 'hard') {
+            // Prefer melds that leave higher-synergy cards or score more points
+            chosenMeld = candidateMelds.sort((a, b) => {
+              const remA = bot.hand.filter(c => !a.cards.some(mc => mc.id === c.id));
+              const remB = bot.hand.filter(c => !b.cards.some(mc => mc.id === c.id));
+              const synA = remA.reduce((s, c) => s + cardSynergyScore(c, remA), 0);
+              const synB = remB.reduce((s, c) => s + cardSynergyScore(c, remB), 0);
+              return (b.points + synB * 0.5) - (a.points + synA * 0.5);
+            })[0];
+          }
+
+          // Easy bot occasionally holds back a meld (35% chance) unless it's going out
+          const willGoOut = chosenMeld.cards.length === bot.hand.length;
+          if (diff !== 'easy' || willGoOut || Math.random() > 0.35) {
+            this.meldCards(chosenMeld.cards.map(c => c.id), botId);
+            if (g.turnPhase !== 'ROUND_OVER') {
+              this.botTimer = setTimeout(() => this.runBotStep(botId), 600);
+            }
+            return;
+          }
+        }
+
+        // Try laying off single cards onto existing melds
+        for (const card of [...bot.hand]) {
+          const matchingMeld = g.melds.find(m => Rules.validateLayOff(m, [card]).valid);
+          if (matchingMeld) {
+            if (diff === 'easy' && bot.hand.length > 1 && Math.random() < 0.3) continue;
+            this.layOffCards(matchingMeld.id, [card.id], botId);
+            if (g.turnPhase !== 'ROUND_OVER') {
+              this.botTimer = setTimeout(() => this.runBotStep(botId), 550);
+            }
+            return;
+          }
+        }
+
+        // Discard phase
+        if (g.turnPhase === 'PLAY' && bot.hand.length > 0) {
+          let toDiscard = bot.hand[0];
+          if (diff === 'easy') {
+            toDiscard = bot.hand[Math.floor(Math.random() * bot.hand.length)];
+          } else if (diff === 'normal') {
+            toDiscard = [...bot.hand].sort((a, b) => Rules.getHandCardPoints(b) - Rules.getHandCardPoints(a))[0];
+          } else if (diff === 'hard') {
+            // Discard highest penalty card that has the lowest pair/run synergy
+            toDiscard = [...bot.hand].sort((a, b) => {
+              const costDiff = Rules.getHandCardPoints(b) - Rules.getHandCardPoints(a);
+              const synDiff = cardSynergyScore(a, bot.hand) - cardSynergyScore(b, bot.hand);
+              return synDiff !== 0 ? synDiff : costDiff;
+            })[0];
+          }
+          this.discardCard(toDiscard.id, botId);
+        }
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 5. PLAYER ACTION HANDLERS (SUPPORTS SOLO & HOST-AUTHORITATIVE MULTIPLAYER)
+     * =========================================================================
+     */
+    const GameActions = {
+      drawFromStock() {
+        if (!GameEngine.isMyTurn() || AppState.game?.turnPhase !== 'DRAW') return;
+        if (AppState.isHost) {
+          GameEngine.drawFromStock(AppState.myId);
+        } else {
+          Network.sendToHost({ type: 'ACTION', action: 'DRAW_STOCK' });
+        }
+      },
+
+      drawFromDiscard(discardIndex) {
+        if (!GameEngine.isMyTurn() || AppState.game?.turnPhase !== 'DRAW') return;
+        if (AppState.isHost) {
+          GameEngine.drawFromDiscard(discardIndex, AppState.myId);
+        } else {
+          Network.sendToHost({ type: 'ACTION', action: 'DRAW_DISCARD', discardIndex });
+        }
+      },
+
+      undoDiscardDraw() {
+        if (!GameEngine.isMyTurn()) return;
+        if (AppState.isHost) {
+          GameEngine.undoDiscardDraw(AppState.myId);
+        } else {
+          Network.sendToHost({ type: 'ACTION', action: 'UNDO_DISCARD' });
+        }
+      },
+
+      meldSelected() {
+        if (!GameEngine.isMyTurn() || AppState.game?.turnPhase !== 'PLAY') return;
+        const ids = Array.from(AppState.selectedCardIds);
+        if (ids.length < 3) return;
+        if (AppState.isHost) {
+          GameEngine.meldCards(ids, AppState.myId);
+        } else {
+          Network.sendToHost({ type: 'ACTION', action: 'MELD', cardIds: ids });
+        }
+      },
+
+      layOffSelected(specificMeldId = null) {
+        if (!GameEngine.isMyTurn() || AppState.game?.turnPhase !== 'PLAY') return;
+        const ordered = HandManager.getOrderedMyHand();
+        const chosen = Array.from(AppState.selectedCardIds)
+          .map(id => ordered.find(c => c.id === id))
+          .filter(Boolean);
+        if (!chosen.length) return;
+
+        const targetMeld = specificMeldId
+          ? AppState.game.melds.find(m => m.id === specificMeldId)
+          : AppState.game.melds.find(m => Rules.validateLayOff(m, chosen).valid);
+
+        if (!targetMeld || !Rules.validateLayOff(targetMeld, chosen).valid) {
+          UI.toast('Selected card(s) do not fit that meld.', 'warn');
+          return;
+        }
+
+        const ids = chosen.map(c => c.id);
+        if (AppState.isHost) {
+          GameEngine.layOffCards(targetMeld.id, ids, AppState.myId);
+        } else {
+          Network.sendToHost({ type: 'ACTION', action: 'LAY_OFF', meldId: targetMeld.id, cardIds: ids });
+        }
+      },
+
+      discardSelected() {
+        if (!GameEngine.isMyTurn() || AppState.game?.turnPhase !== 'PLAY') return;
+        const ids = Array.from(AppState.selectedCardIds);
+        if (ids.length !== 1) return;
+        if (AppState.isHost) {
+          GameEngine.discardCard(ids[0], AppState.myId);
+        } else {
+          Network.sendToHost({ type: 'ACTION', action: 'DISCARD', cardId: ids[0] });
+        }
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 6. PEERJS ONLINE MULTIPLAYER LAYER
+     * =========================================================================
+     */
+    const Network = {
+      peer: null,
+      hostConn: null,
+      guestConns: new Map(), // peerId -> conn
+      roomPeers: [], // [{ id, name }]
+      roomCode: '',
+
+      generateCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
+        return code;
+      },
+
+      hostRoom() {
+        if (typeof Peer === 'undefined') {
+          UI.toast('PeerJS failed to load. Check internet connection or play Solo.', 'error');
+          return;
+        }
+        this.disconnect(true);
+        AppState.mode = 'multiplayer';
+        AppState.isHost = true;
+        this.roomCode = this.generateCode();
+        const peerId = `rummy500-${this.roomCode}`;
+
+        this.peer = new Peer(peerId);
+        this.peer.on('open', () => {
+          AppState.myId = peerId;
+          this.roomPeers = [{ id: peerId, name: AppState.myName }];
+          this.showRoomPanel(true);
+          this.updateRoomUI();
+          UI.toast(`Room ${this.roomCode} created! Share the code with friends.`, 'success');
+        });
+
+        this.peer.on('connection', (conn) => {
+          if (this.roomPeers.length >= 4) {
+            conn.on('open', () => {
+              conn.send({ type: 'ROOM_FULL' });
+              setTimeout(() => conn.close(), 300);
+            });
+            return;
+          }
+          conn.on('open', () => {
+            this.guestConns.set(conn.peer, conn);
+            conn.send({ type: 'HELLO', name: AppState.myName });
+          });
+          conn.on('data', (msg) => this.handleHostMessage(conn.peer, msg));
+          conn.on('close', () => this.handlePeerLeave(conn.peer));
+          conn.on('error', () => this.handlePeerLeave(conn.peer));
+        });
+
+        this.peer.on('error', (err) => {
+          UI.toast(`Network error: ${err.type || err.message}`, 'error');
+        });
+      },
+
+      joinRoom() {
+        if (typeof Peer === 'undefined') {
+          UI.toast('PeerJS failed to load. Check internet connection or play Solo.', 'error');
+          return;
+        }
+        const raw = (document.getElementById('joinCodeInput')?.value || '').trim().toUpperCase();
+        if (!raw) {
+          UI.toast('Please enter a room code first.', 'warn');
+          return;
+        }
+        this.disconnect(true);
+        AppState.mode = 'multiplayer';
+        AppState.isHost = false;
+        this.roomCode = raw;
+
+        this.peer = new Peer();
+        this.peer.on('open', (id) => {
+          AppState.myId = id;
+          const hostPeerId = `rummy500-${raw}`;
+          const conn = this.peer.connect(hostPeerId, { reliable: true });
+          this.hostConn = conn;
+
+          conn.on('open', () => {
+            this.showRoomPanel(false);
+            conn.send({ type: 'JOIN_REQUEST', name: AppState.myName });
+            UI.toast(`Connected to room ${raw}!`, 'success');
+          });
+
+          conn.on('data', (msg) => this.handleGuestMessage(msg));
+          conn.on('close', () => {
+            UI.toast('Disconnected from host.', 'warn');
+            this.disconnect(false);
+          });
+          conn.on('error', () => {
+            UI.toast('Could not connect to room. Check the code.', 'error');
+          });
+        });
+
+        this.peer.on('error', (err) => {
+          UI.toast(`Connection error: ${err.type || err.message}`, 'error');
+        });
+      },
+
+      handleHostMessage(peerId, msg) {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'JOIN_REQUEST') {
+          if (!this.roomPeers.some(p => p.id === peerId)) {
+            this.roomPeers.push({ id: peerId, name: (msg.name || 'Friend').slice(0, 16) });
+          }
+          this.broadcastRoomInfo();
+        } else if (msg.type === 'PLAYER_RENAME') {
+          const entry = this.roomPeers.find(p => p.id === peerId);
+          if (entry && msg.name) entry.name = String(msg.name).slice(0, 16);
+          this.broadcastRoomInfo();
+        } else if (msg.type === 'ACTION') {
+          if (msg.action === 'DRAW_STOCK') GameEngine.drawFromStock(peerId);
+          else if (msg.action === 'DRAW_DISCARD') GameEngine.drawFromDiscard(msg.discardIndex, peerId);
+          else if (msg.action === 'UNDO_DISCARD') GameEngine.undoDiscardDraw(peerId);
+          else if (msg.action === 'MELD') GameEngine.meldCards(msg.cardIds, peerId);
+          else if (msg.action === 'LAY_OFF') GameEngine.layOffCards(msg.meldId, msg.cardIds, peerId);
+          else if (msg.action === 'DISCARD') GameEngine.discardCard(msg.cardId, peerId);
+        }
+      },
+
+      handleGuestMessage(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'ROOM_FULL') {
+          UI.toast('That room is full (max 4 players).', 'error');
+          this.disconnect(false);
+        } else if (msg.type === 'ROOM_INFO') {
+          this.roomPeers = msg.players || [];
+          AppState.targetScore = msg.targetScore || 500;
+          Lobby.updateTargetScoreDisplay();
+          this.updateRoomUI();
+        } else if (msg.type === 'GAME_START' && msg.state) {
+          AppState.game = msg.state;
+          HandManager.syncOrderWithHand();
+          UI.showGameScreen();
+          UI.renderAll();
+        } else if (msg.type === 'STATE_SYNC' && msg.state) {
+          AppState.game = msg.state;
+          HandManager.syncOrderWithHand();
+          UI.renderAll();
+        }
+      },
+
+      handlePeerLeave(peerId) {
+        this.guestConns.delete(peerId);
+        this.roomPeers = this.roomPeers.filter(p => p.id !== peerId);
+        if (AppState.isHost) {
+          this.broadcastRoomInfo();
+        }
+      },
+
+      broadcastRoomInfo() {
+        const myEntry = this.roomPeers.find(p => p.id === AppState.myId);
+        if (myEntry) myEntry.name = AppState.myName;
+        this.updateRoomUI();
+        const payload = {
+          type: 'ROOM_INFO',
+          players: this.roomPeers,
+          targetScore: AppState.targetScore
+        };
+        for (const conn of this.guestConns.values()) {
+          if (conn.open) conn.send(payload);
+        }
+      },
+
+      startMultiplayerGame() {
+        if (!AppState.isHost) return;
+        if (this.roomPeers.length < 2) {
+          UI.toast('Need at least 2 players to start an online match.', 'warn');
+          return;
+        }
+        const roster = this.roomPeers.map(p => ({
+          id: p.id,
+          name: p.name,
+          isBot: false,
+          totalScore: 0
+        }));
+        GameEngine.createNewMatch(roster, AppState.targetScore);
+        UI.showGameScreen();
+        UI.renderAll();
+        const startPayload = { type: 'GAME_START', state: AppState.game };
+        for (const conn of this.guestConns.values()) {
+          if (conn.open) conn.send(startPayload);
+        }
+      },
+
+      broadcastGameState() {
+        if (!AppState.isHost || !AppState.game) return;
+        const payload = { type: 'STATE_SYNC', state: AppState.game };
+        for (const conn of this.guestConns.values()) {
+          if (conn.open) conn.send(payload);
+        }
+      },
+
+      sendToHost(payload) {
+        if (this.hostConn && this.hostConn.open) {
+          this.hostConn.send(payload);
+        }
+      },
+
+      copyRoomCode() {
+        if (!this.roomCode) return;
+        const temp = document.createElement('textarea');
+        temp.value = this.roomCode;
+        document.body.appendChild(temp);
+        temp.select();
+        document.execCommand('copy');
+        document.body.removeChild(temp);
+        UI.toast(`Copied code: ${this.roomCode}`, 'success');
+      },
+
+      showRoomPanel(isHost) {
+        document.getElementById('modeSelectGrid').classList.add('hidden');
+        document.getElementById('multiplayerRoomPanel').classList.remove('hidden');
+        document.getElementById('roomCodeDisplay').textContent = this.roomCode;
+        document.getElementById('hostRoomActions').classList.toggle('hidden', !isHost);
+        document.getElementById('guestRoomActions').classList.toggle('hidden', isHost);
+      },
+
+      updateRoomUI() {
+        const list = document.getElementById('lobbyPlayerList');
+        if (!list) return;
+        list.innerHTML = this.roomPeers.map((p, idx) => `
+          <li class="px-3 py-2 rounded-xl bg-white/10 border border-white/10 flex items-center justify-between text-xs font-bold">
+            <span class="truncate">${UI.escapeHtml(p.name)}</span>
+            <span class="text-amber-300">${idx === 0 ? 'HOST' : 'GUEST'}</span>
+          </li>
+        `).join('');
+        document.getElementById('roomTargetInfo').textContent = `Target: ${AppState.targetScore} pts`;
+      },
+
+      disconnect(silent = false) {
+        for (const conn of this.guestConns.values()) {
+          try { conn.close(); } catch (_) {}
+        }
+        this.guestConns.clear();
+        if (this.hostConn) {
+          try { this.hostConn.close(); } catch (_) {}
+          this.hostConn = null;
+        }
+        if (this.peer) {
+          try { this.peer.destroy(); } catch (_) {}
+          this.peer = null;
+        }
+        this.roomPeers = [];
+        this.roomCode = '';
+        document.getElementById('multiplayerRoomPanel')?.classList.add('hidden');
+        document.getElementById('modeSelectGrid')?.classList.remove('hidden');
+        if (!silent && AppState.mode === 'multiplayer') {
+          AppState.mode = 'solo';
+          AppState.isHost = true;
+        }
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 7. BACKGROUND & TABLE COLOR THEME ENGINE
+     * =========================================================================
+     */
+    const BG_PRESETS = [
+      { id: 'emerald', name: 'Classic Felt', hex: '#0a4d3a' },
+      { id: 'navy', name: 'Midnight Navy', hex: '#0f254a' },
+      { id: 'plum', name: 'Royal Plum', hex: '#3b154c' },
+      { id: 'slate', name: 'Warm Slate', hex: '#27303f' },
+      { id: 'terracotta', name: 'Terracotta', hex: '#5c2419' },
+      { id: 'forest', name: 'Deep Forest', hex: '#133824' }
+    ];
+
+    const BgTheme = {
+      storageKey: 'rummy500_bg_color',
+      currentHex: '#0a4d3a',
+
+      init() {
+        const saved = localStorage.getItem(this.storageKey);
+        const initialHex = this.isValidHex(saved) ? saved : '#0a4d3a';
+        this.renderPresets();
+        this.applyColor(initialHex, false);
+
+        // Close popover when tapping/clicking outside
+        document.addEventListener('click', (e) => {
+          const popover = document.getElementById('bgPickerPopover');
+          const btn = document.getElementById('btnBgPicker');
+          if (popover && !popover.classList.contains('hidden')) {
+            if (!popover.contains(e.target) && !btn.contains(e.target)) {
+              popover.classList.add('hidden');
+            }
+          }
+        });
+      },
+
+      isValidHex(val) {
+        return typeof val === 'string' && /^#[0-9a-fA-F]{6}$/.test(val.trim());
+      },
+
+      hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        return {
+          r: parseInt(clean.substring(0, 2), 16),
+          g: parseInt(clean.substring(2, 4), 16),
+          b: parseInt(clean.substring(4, 6), 16)
+        };
+      },
+
+      rgbToHex(r, g, b) {
+        const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
+        return '#' + [clamp(r), clamp(g), clamp(b)]
+          .map(x => x.toString(16).padStart(2, '0'))
+          .join('');
+      },
+
+      adjustHex(hex, amount) {
+        const { r, g, b } = this.hexToRgb(hex);
+        return this.rgbToHex(r + amount, g + amount, b + amount);
+      },
+
+      togglePopover(event, forceState = null) {
+        if (event) event.stopPropagation();
+        const popover = document.getElementById('bgPickerPopover');
+        if (!popover) return;
+        const shouldOpen = forceState !== null ? forceState : popover.classList.contains('hidden');
+        popover.classList.toggle('hidden', !shouldOpen);
+      },
+
+      renderPresets() {
+        const grid = document.getElementById('bgPresetsGrid');
+        if (!grid) return;
+        grid.innerHTML = BG_PRESETS.map(preset => {
+          const active = preset.hex.toLowerCase() === this.currentHex.toLowerCase();
+          return `
+            <button onclick="BgTheme.applyColor('${preset.hex}', true)"
+              data-preset-hex="${preset.hex.toLowerCase()}"
+              class="bg-preset-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition active:scale-95
+                ${active ? 'bg-amber-500/20 border-amber-400 text-white font-bold' : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200 font-medium'}">
+              <span class="w-4 h-4 rounded-full shrink-0 border border-white/50 shadow-inner" style="background:${preset.hex};"></span>
+              <span class="text-xs truncate">${preset.name}</span>
+            </button>
+          `;
+        }).join('');
+      },
+
+      applyCustomColor(hex) {
+        if (!this.isValidHex(hex)) return;
+        this.applyColor(hex, true);
+      },
+
+      applyColor(hex, persist = true) {
+        const normalized = hex.toLowerCase();
+        this.currentHex = normalized;
+
+        // Compute dynamic lighter glow center and deeper edge vignette around chosen color
+        const lightGlow = this.adjustHex(normalized, 24);
+        const darkVignette = this.adjustHex(normalized, -26);
+
+        const root = document.documentElement;
+        root.style.setProperty('--felt-light', lightGlow);
+        root.style.setProperty('--felt-mid', normalized);
+        root.style.setProperty('--felt-dark', darkVignette);
+
+        // Apply directly to body background so custom colors always update reliably
+        document.body.style.backgroundColor = normalized;
+        document.body.style.backgroundImage = `radial-gradient(circle at 50% 35%, ${lightGlow} 0%, ${normalized} 55%, ${darkVignette} 100%)`;
+
+        const swatch = document.getElementById('bgSwatchDot');
+        if (swatch) swatch.style.background = normalized;
+
+        const colorInput = document.getElementById('customBgColorInput');
+        if (colorInput && colorInput.value.toLowerCase() !== normalized) {
+          colorInput.value = normalized;
+        }
+
+        const hexLabel = document.getElementById('customBgHexLabel');
+        if (hexLabel) hexLabel.textContent = normalized.toUpperCase();
+
+        // Highlight matching preset button if selected
+        document.querySelectorAll('.bg-preset-btn').forEach(btn => {
+          const isMatch = btn.getAttribute('data-preset-hex') === normalized;
+          btn.className = `bg-preset-btn flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition active:scale-95
+            ${isMatch ? 'bg-amber-500/20 border-amber-400 text-white font-bold' : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200 font-medium'}`;
+        });
+
+        if (persist) {
+          localStorage.setItem(this.storageKey, normalized);
+        }
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 9. UI RENDERING ENGINE
+     * =========================================================================
+     */
+    const UI = {
+      escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      },
+
+      toast(message, type = 'info') {
+        const container = document.getElementById('toastContainer');
+        const colors = {
+          info: 'bg-slate-900/95 border-white/20 text-white',
+          success: 'bg-emerald-900/95 border-emerald-400/50 text-emerald-100',
+          warn: 'bg-amber-900/95 border-amber-400/50 text-amber-100',
+          error: 'bg-rose-900/95 border-rose-400/50 text-rose-100'
+        };
+        const el = document.createElement('div');
+        el.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs sm:text-sm font-semibold backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(-8px)';
+          setTimeout(() => el.remove(), 300);
+        }, 2800);
+      },
+
+      toggleModal(modalId, show) {
+        const el = document.getElementById(modalId);
+        if (show) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      },
+
+      showGameScreen() {
+        document.getElementById('lobbyScreen').classList.add('hidden');
+        document.getElementById('gameScreen').classList.remove('hidden');
+        document.getElementById('btnLeaveGame').classList.remove('hidden');
+        document.getElementById('headerTargetBadge').classList.remove('hidden');
+        document.getElementById('headerTargetValue').textContent = `${AppState.game.targetScore} pts`;
+      },
+
+      confirmLeave() {
+        this.toggleModal('confirmLeaveModal', true);
+      },
+
+      returnToLobby() {
+        this.toggleModal('confirmLeaveModal', false);
+        this.toggleModal('roundSummaryModal', false);
+        Network.disconnect();
+        AppState.game = null;
+        document.getElementById('gameScreen').classList.add('hidden');
+        document.getElementById('btnLeaveGame').classList.add('hidden');
+        document.getElementById('lobbyScreen').classList.remove('hidden');
+      },
+
+      getSuitMeta(suitId) {
+        return SUITS.find(s => s.id === suitId) || SUITS[0];
+      },
+
+      /**
+       * Renders a distinct custom inline SVG suit emblem for each suit so Spades,
+       * Clubs, Hearts, and Diamonds stand apart clearly at a glance.
+       */
+      renderSuitEmblem(suitId, sizeClass = 'w-6 h-6 sm:w-7 sm:h-7') {
+        const suit = this.getSuitMeta(suitId);
+        const ink = suit.hex;
+
+        if (suit.id === 'S') {
+          // Sharp-lobed Spade with notched stem base
+          return `
+            <svg viewBox="0 0 36 36" class="${sizeClass} mx-auto shrink-0" aria-hidden="true">
+              <path d="M18 3 C11 11, 4 16.5, 4 22.5 C4 27, 8 29.8, 12 29.8 C14.5 29.8, 16.2 28.6, 17.2 27.2 L14.5 33 L21.5 33 L18.8 27.2 C19.8 28.6, 21.5 29.8, 24 29.8 C28 29.8, 32 27, 32 22.5 C32 16.5, 25 11, 18 3 Z"
+                fill="${ink}" />
+            </svg>
+          `;
+        }
+
+        if (suit.id === 'C') {
+          // Three-leaf clover Club with central stem & subtle ring accent
+          return `
+            <svg viewBox="0 0 36 36" class="${sizeClass} mx-auto shrink-0" aria-hidden="true">
+              <circle cx="18" cy="10.5" r="6.3" fill="${ink}" />
+              <circle cx="10.8" cy="20.5" r="6.3" fill="${ink}" />
+              <circle cx="25.2" cy="20.5" r="6.3" fill="${ink}" />
+              <circle cx="18" cy="18.5" r="3.5" fill="#d1fae5" />
+              <path d="M15.8 21 L20.2 21 L21.5 33 L14.5 33 Z" fill="${ink}" />
+            </svg>
+          `;
+        }
+
+        if (suit.id === 'H') {
+          // Classic curved Heart with inner highlight
+          return `
+            <svg viewBox="0 0 36 36" class="${sizeClass} mx-auto shrink-0" aria-hidden="true">
+              <path d="M18 32.5 C18 32.5, 4 22.8, 4 12.8 C4 8.2, 7.6 4.8, 11.8 4.8 C14.6 4.8, 16.8 6.3, 18 8.5 C19.2 6.3, 21.4 4.8, 24.2 4.8 C28.4 4.8, 32 8.2, 32 12.8 C32 22.8, 18 32.5, 18 32.5 Z"
+                fill="${ink}" />
+              <path d="M9.5 10.5 Q11.5 8 13.5 9.5" fill="none" stroke="#ffffff" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          `;
+        }
+
+        // DIAMOND ('D'): Crisp geometric rhombus with inner facet border
+        return `
+          <svg viewBox="0 0 36 36" class="${sizeClass} mx-auto shrink-0" aria-hidden="true">
+            <polygon points="18,3 32,18 18,33 4,18" fill="${ink}" />
+            <polygon points="18,8.5 26.5,18 18,27.5 9.5,18" fill="none" stroke="#ffedd5" stroke-opacity="0.7" stroke-width="1.6" />
+          </svg>
+        `;
+      },
+
+      /**
+       * Renders a custom illustrated inline SVG portrait for Jack (11), Queen (12), and King (13)
+       * styled with the card's suit color palette.
+       */
+      renderFacePortrait(rank, suitMeta) {
+        const ink = suitMeta.hex;
+        const skin = '#fde68a';
+        const skinShade = '#fcd34d';
+        const frameBg = suitMeta.tint;
+
+        if (rank === 13) {
+          // KING: Regal crown, mustache & royal beard
+          return `
+            <svg viewBox="0 0 64 68" class="w-10 h-11 sm:w-12 sm:h-13 mx-auto my-auto drop-shadow-sm" aria-hidden="true">
+              <rect x="6" y="4" width="52" height="60" rx="7" fill="${frameBg}" stroke="${ink}" stroke-opacity="0.28" stroke-width="1.5" />
+              <!-- King Crown -->
+              <path d="M15 22 L18 10 L26 17 L32 8 L38 17 L46 10 L49 22 Z" fill="#fbbf24" stroke="${ink}" stroke-width="1.8" stroke-linejoin="round" />
+              <rect x="15" y="21" width="34" height="4" rx="1.5" fill="#f59e0b" stroke="${ink}" stroke-width="1.5" />
+              <!-- Face -->
+              <ellipse cx="32" cy="35" rx="11" ry="12" fill="${skin}" stroke="${ink}" stroke-width="1.8" />
+              <!-- Eyes & Brows -->
+              <circle cx="28" cy="33" r="1.5" fill="${ink}" />
+              <circle cx="36" cy="33" r="1.5" fill="${ink}" />
+              <path d="M25.5 30.5 Q28 29 30 30.5" fill="none" stroke="${ink}" stroke-width="1.4" stroke-linecap="round" />
+              <path d="M34 30.5 Q36 29 38.5 30.5" fill="none" stroke="${ink}" stroke-width="1.4" stroke-linecap="round" />
+              <!-- Royal Beard & Mustache -->
+              <path d="M21 36 C21 48, 26 54, 32 54 C38 54, 43 48, 43 36 L40 36 C40 43, 37 48, 32 48 C27 48, 24 43, 24 36 Z" fill="${ink}" fill-opacity="0.85" />
+              <path d="M26 39 Q32 36.5 38 39" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" />
+              <!-- Royal Collar -->
+              <path d="M16 62 Q32 55 48 62" fill="${ink}" fill-opacity="0.22" stroke="${ink}" stroke-width="1.8" />
+            </svg>
+          `;
+        }
+
+        if (rank === 12) {
+          // QUEEN: Tiara/diadem, flowing hair, rosy cheeks & royal necklace
+          return `
+            <svg viewBox="0 0 64 68" class="w-10 h-11 sm:w-12 sm:h-13 mx-auto my-auto drop-shadow-sm" aria-hidden="true">
+              <rect x="6" y="4" width="52" height="60" rx="7" fill="${frameBg}" stroke="${ink}" stroke-opacity="0.28" stroke-width="1.5" />
+              <!-- Flowing Hair Back -->
+              <path d="M19 26 C17 38, 17 48, 21 54 L43 54 C47 48, 47 38, 45 26 Z" fill="${ink}" fill-opacity="0.75" />
+              <!-- Queen Tiara -->
+              <path d="M19 22 L23 12 L32 18 L41 12 L45 22 Z" fill="#fde047" stroke="${ink}" stroke-width="1.7" stroke-linejoin="round" />
+              <circle cx="32" cy="19" r="2" fill="${ink}" />
+              <!-- Face -->
+              <ellipse cx="32" cy="35" rx="10" ry="11" fill="${skin}" stroke="${ink}" stroke-width="1.8" />
+              <!-- Rosy Cheeks & Eyes -->
+              <circle cx="28.3" cy="34" r="1.4" fill="${ink}" />
+              <circle cx="35.7" cy="34" r="1.4" fill="${ink}" />
+              <ellipse cx="26.5" cy="37" rx="2.2" ry="1.2" fill="${skinShade}" />
+              <ellipse cx="37.5" cy="37" rx="2.2" ry="1.2" fill="${skinShade}" />
+              <!-- Smile -->
+              <path d="M29 40 Q32 42.5 35 40" fill="none" stroke="${ink}" stroke-width="1.6" stroke-linecap="round" />
+              <!-- Gown & Pearl Accent -->
+              <path d="M18 62 Q32 54 46 62" fill="${ink}" fill-opacity="0.22" stroke="${ink}" stroke-width="1.8" />
+              <circle cx="32" cy="51" r="2.2" fill="#ffffff" stroke="${ink}" stroke-width="1.3" />
+            </svg>
+          `;
+        }
+
+        // JACK (rank === 11): Cavalier cap with feather plume & friendly expression
+        return `
+          <svg viewBox="0 0 64 68" class="w-10 h-11 sm:w-12 sm:h-13 mx-auto my-auto drop-shadow-sm" aria-hidden="true">
+            <rect x="6" y="4" width="52" height="60" rx="7" fill="${frameBg}" stroke="${ink}" stroke-opacity="0.28" stroke-width="1.5" />
+            <!-- Feather Plume -->
+            <path d="M42 18 C50 11, 55 15, 50 23 C47 26, 43 24, 42 22 Z" fill="${ink}" fill-opacity="0.82" />
+            <!-- Cavalier Cap -->
+            <path d="M18 24 C20 14, 42 13, 46 23 L18 24 Z" fill="${ink}" fill-opacity="0.9" stroke="${ink}" stroke-width="1.5" />
+            <path d="M15 24 Q32 21 49 25" fill="none" stroke="${ink}" stroke-width="2" stroke-linecap="round" />
+            <!-- Face -->
+            <ellipse cx="32" cy="36" rx="10" ry="11" fill="${skin}" stroke="${ink}" stroke-width="1.8" />
+            <!-- Eyes & Confident Grin -->
+            <circle cx="28.5" cy="34.5" r="1.45" fill="${ink}" />
+            <circle cx="35.5" cy="34.5" r="1.45" fill="${ink}" />
+            <path d="M28.5 40.5 Q32 43 35.5 40.5" fill="none" stroke="${ink}" stroke-width="1.7" stroke-linecap="round" />
+            <!-- Tunic -->
+            <path d="M18 62 Q32 55 46 62" fill="${ink}" fill-opacity="0.22" stroke="${ink}" stroke-width="1.8" />
+          </svg>
+        `;
+      },
+
+      renderAll() {
+        const g = AppState.game;
+        if (!g) return;
+
+        this.renderOpponentsAndScores();
+        this.renderStockAndDiscard();
+        this.renderTurnStatus();
+        this.renderTableMelds();
+        this.renderHandAndActions();
+
+        if (g.turnPhase === 'ROUND_OVER' && g.roundSummary) {
+          this.renderRoundSummaryModal();
+        } else {
+          this.toggleModal('roundSummaryModal', false);
+        }
+      },
+
+      renderOpponentsAndScores() {
+        const g = AppState.game;
+        const bar = document.getElementById('opponentsBar');
+        bar.innerHTML = g.players.map((p, idx) => {
+          const isTurn = idx === g.currentTurnIndex && g.turnPhase !== 'ROUND_OVER';
+          const isMe = p.id === AppState.myId;
+          const cardCount = p.hand.length;
+          const isLowCards = cardCount > 0 && cardCount <= 2;
+          const liveMeldedPts = p.meldedCards.reduce(
+            (s, e) => s + Rules.getMeldedCardPoints(e.card, e.meldType, e.aceMode),
+            0
+          );
+
+          // Visual mini card-back fan (up to 7 overlapping mini cards for instant glanceability)
+          const fanCount = Math.min(cardCount, 7);
+          const miniCardsFan = fanCount > 0
+            ? Array.from({ length: fanCount }).map((_, i) => `
+                <span class="inline-block w-3 h-4 rounded-[3px] bg-gradient-to-br from-blue-600 to-indigo-900 border border-white/85 shadow-sm ${i > 0 ? '-ml-1.5' : ''}"></span>
+              `).join('')
+            : `<span class="text-[10px] italic text-emerald-300/70">Empty</span>`;
+
+          return `
+            <div class="px-3 py-2 rounded-2xl border transition flex items-center justify-between gap-2.5 min-w-[155px] sm:min-w-[188px]
+              ${isTurn ? 'bg-amber-500/20 border-amber-400 turn-glow' : 'bg-black/30 border-white/10'}">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs sm:text-sm font-extrabold text-white truncate">${this.escapeHtml(p.name)}</span>
+                  ${isMe ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/30 text-emerald-200 font-bold">YOU</span>' : ''}
+                </div>
+                <div class="flex items-center gap-2 mt-1">
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold border
+                    ${p.hand.length === 1
+                      ? 'bg-rose-500/25 border-rose-400/50 text-rose-200'
+                      : 'bg-white/10 border-white/15 text-white'}">
+                    <span>🃏</span>
+                    <span>${p.hand.length} ${p.hand.length === 1 ? 'card' : 'cards'}</span>
+                  </span>
+                  <span class="text-[11px] text-emerald-200/80 font-semibold">
+                    Table: <strong class="text-amber-300">+${liveMeldedPts}</strong>
+                  </span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <span class="block text-sm sm:text-base font-extrabold text-amber-400">${p.totalScore}</span>
+                <span class="block text-[9px] uppercase tracking-wider text-emerald-300/75">Total</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      },
+
+      renderTurnStatus() {
+        const g = AppState.game;
+        if (!g) return;
+        const curr = GameEngine.getCurrentPlayer();
+        const banner = document.getElementById('turnBanner');
+        const hint = document.getElementById('turnHintText');
+        const undoBtn = document.getElementById('btnUndoDiscardDraw');
+
+        if (undoBtn) {
+          undoBtn.classList.toggle('hidden', !(GameEngine.isMyTurn() && g.turnPhase === 'PLAY' && Boolean(g.discardUndoSnapshot)));
+        }
+
+        if (!curr || !banner || !hint) return;
+
+        if (g.turnPhase === 'ROUND_OVER') {
+          banner.textContent = `Round ${g.roundNumber} Complete`;
+          banner.className = 'px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-xs sm:text-sm font-bold text-amber-200 shadow';
+          hint.textContent = 'Review round scores in the summary modal.';
+          return;
+        }
+
+        const isMine = curr.id === AppState.myId;
+        if (isMine) {
+          banner.className = 'px-3.5 py-2 rounded-xl bg-amber-500/25 border border-amber-400 text-xs sm:text-sm font-extrabold text-amber-200 shadow turn-glow';
+          if (g.turnPhase === 'DRAW') {
+            banner.textContent = `Your Turn — Draw a Card (Round ${g.roundNumber})`;
+            hint.textContent = 'Tap the Stock deck to draw 1 card, or tap any card in the Discard pile.';
+          } else {
+            banner.textContent = `Your Turn — Meld or Discard (Round ${g.roundNumber})`;
+            hint.textContent = g.mustMeldCardId
+              ? 'You took multiple discard cards: meld the required card, then discard 1 card.'
+              : 'Select 3+ cards to Meld, select card(s) to Lay Off, or select 1 card to Discard.';
+          }
+        } else {
+          banner.className = 'px-3.5 py-2 rounded-xl bg-emerald-900/90 border border-emerald-400/30 text-xs sm:text-sm font-bold text-white shadow';
+          banner.textContent = `${this.escapeHtml(curr.name)}'s Turn (${g.turnPhase === 'DRAW' ? 'Drawing' : 'Playing'})`;
+          hint.textContent = `Round ${g.roundNumber} • Target: ${g.targetScore} pts`;
+        }
+      },
+
+      renderTableMelds() {
+        const g = AppState.game;
+        if (!g) return;
+        const grid = document.getElementById('tableMeldsGrid');
+        const ptsSummary = document.getElementById('tablePointsSummary');
+
+        const me = HandManager.getMyPlayer();
+        if (ptsSummary && me) {
+          const myPts = me.meldedCards.reduce(
+            (sum, e) => sum + Rules.getMeldedCardPoints(e.card, e.meldType, e.aceMode),
+            0
+          );
+          ptsSummary.textContent = `Your Table Pts: ${myPts}`;
+        }
+
+        if (!grid) return;
+        if (!g.melds || g.melds.length === 0) {
+          grid.innerHTML = `
+            <div class="w-full text-center py-6 text-xs text-emerald-200/50 italic">
+              No melds on the table yet. Form 3+ of a kind or a 3+ suited run to meld!
+            </div>
+          `;
+          return;
+        }
+
+        const orderedHand = HandManager.getOrderedMyHand();
+        const selectedCards = Array.from(AppState.selectedCardIds)
+          .map(id => orderedHand.find(c => c.id === id))
+          .filter(Boolean);
+        const canLayOffNow = GameEngine.isMyTurn() && g.turnPhase === 'PLAY' && selectedCards.length > 0;
+
+        grid.innerHTML = g.melds.map(meld => {
+          const owner = g.players.find(p => p.id === meld.ownerId);
+          const canLayOffThis = canLayOffNow && Rules.validateLayOff(meld, selectedCards).valid;
+          const meldPts = meld.cards.reduce(
+            (sum, c) => sum + Rules.getMeldedCardPoints(c, meld.type, meld.aceMode),
+            0
+          );
+
+          const cardsHtml = meld.cards.map((card, idx) => {
+            const suit = this.getSuitMeta(card.suit);
+            const overlap = idx === 0 ? '' : '-ml-4 sm:-ml-5';
+            const centerVisual = card.rank >= 11
+              ? this.renderFacePortrait(card.rank, suit)
+              : `<div class="self-center">${this.renderSuitEmblem(card.suit, 'w-5 h-5 sm:w-6 sm:h-6')}</div>`;
+            return `
+              <div class="mini-card suit-theme-${suit.id} ${overlap} flex flex-col justify-between p-1 text-left">
+                <div class="leading-none font-extrabold text-[11px] sm:text-xs ${suit.color} flex items-center gap-0.5">
+                  <span>${card.label}</span>${this.renderSuitEmblem(card.suit, 'w-3 h-3')}
+                </div>
+                ${centerVisual}
+                <div class="self-end leading-none font-extrabold text-[11px] sm:text-xs ${suit.color} rotate-180">
+                  <span>${card.label}</span>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          return `
+            <div onclick="${canLayOffThis ? `GameActions.layOffSelected('${meld.id}')` : ''}"
+              class="bg-black/30 rounded-2xl p-2 border transition flex flex-col gap-1.5
+                ${canLayOffThis ? 'border-sky-400 ring-2 ring-sky-400/40 cursor-pointer hover:bg-sky-950/40' : 'border-white/10'}">
+              <div class="flex items-center justify-between gap-2 text-[10px] px-0.5">
+                <span class="font-bold text-emerald-200 truncate max-w-[110px]">
+                  ${meld.type.toUpperCase()} • ${owner ? this.escapeHtml(owner.name) : 'Player'}
+                </span>
+                <span class="font-extrabold text-amber-300">+${meldPts} pts</span>
+              </div>
+              <div class="flex items-center">
+                ${cardsHtml}
+              </div>
+              ${canLayOffThis ? `<span class="text-[10px] font-extrabold text-sky-300 text-center">Tap to Lay Off</span>` : ''}
+            </div>
+          `;
+        }).join('');
+      },
+
+      renderStockAndDiscard() {
+        const g = AppState.game;
+        document.getElementById('stockCountText').textContent = g.stock.length;
+        document.getElementById('discardCountText').textContent = `${g.discard.length} card${g.discard.length === 1 ? '' : 's'}`;
+
+        const viewAllBtn = document.getElementById('btnViewAllDiscard');
+        if (viewAllBtn) {
+          viewAllBtn.classList.toggle('hidden', g.discard.length <= 3);
+        }
+
+        const stockBtn = document.getElementById('stockPileBtn');
+        const canDraw = GameEngine.isMyTurn() && g.turnPhase === 'DRAW';
+        stockBtn.classList.toggle('ring-4', canDraw);
+        stockBtn.classList.toggle('ring-amber-400/70', canDraw);
+
+        const discardEl = document.getElementById('discardPileContainer');
+        if (g.discard.length === 0) {
+          discardEl.innerHTML = `<div class="w-full text-center text-xs text-emerald-200/40 font-semibold">Empty</div>`;
+          return;
+        }
+
+        // Render fanned discard pile so player can tap any card to take it + all above it
+        discardEl.innerHTML = g.discard.map((card, idx) => {
+          const suit = this.getSuitMeta(card.suit);
+          const isTop = idx === g.discard.length - 1;
+          const overlapClass = idx === 0 ? '' : '-ml-5 sm:-ml-6';
+          const centerVisual = card.rank >= 11
+            ? this.renderFacePortrait(card.rank, suit)
+            : `<div class="self-center">${this.renderSuitEmblem(card.suit, 'w-6 h-6 sm:w-7 sm:h-7')}</div>`;
+          return `
+            <button onclick="GameActions.drawFromDiscard(${idx})"
+              title="${isTop ? 'Take top discard' : `Take this card and ${g.discard.length - 1 - idx} card(s) above it (must meld ${card.label}${suit.symbol})`}"
+              class="playing-card suit-theme-${suit.id} ${overlapClass} flex flex-col justify-between p-1.5 sm:p-2 text-left hover:-translate-y-2 transition ${isTop ? 'ring-2 ring-amber-400/60' : ''}">
+              <div class="leading-none font-extrabold text-xs sm:text-sm ${suit.color} flex items-center gap-0.5">
+                <span>${card.label}</span>${this.renderSuitEmblem(card.suit, 'w-3.5 h-3.5')}
+              </div>
+              ${centerVisual}
+              <div class="self-end leading-none font-extrabold text-xs sm:text-sm ${suit.color} rotate-180">
+                <span>${card.label}</span>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        // Auto-scroll discard tray to newest card
+        discardEl.scrollLeft = discardEl.scrollWidth;
+
+        // Refresh inspector modal if currently open
+        const inspectorModal = document.getElementById('discardInspectorModal');
+        if (inspectorModal && !inspectorModal.classList.contains('hidden')) {
+          this.renderDiscardInspector();
+        }
+      },
+
+      openDiscardInspector() {
+        this.renderDiscardInspector();
+        this.toggleModal('discardInspectorModal', true);
+      },
+
+      renderDiscardInspector() {
+        const g = AppState.game;
+        if (!g) return;
+        const grid = document.getElementById('discardInspectorGrid');
+        const summary = document.getElementById('discardInspectorSummary');
+        if (!grid) return;
+
+        if (summary) {
+          summary.textContent = `${g.discard.length} card${g.discard.length === 1 ? '' : 's'} in discard (bottom → top)`;
+        }
+
+        if (g.discard.length === 0) {
+          grid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-emerald-200/60">Discard pile is empty.</div>`;
+          return;
+        }
+
+        const canTake = GameEngine.isMyTurn() && g.turnPhase === 'DRAW';
+        grid.innerHTML = g.discard.map((card, idx) => {
+          const suit = this.getSuitMeta(card.suit);
+          const isTop = idx === g.discard.length - 1;
+          const aboveCount = g.discard.length - 1 - idx;
+          const centerVisual = card.rank >= 11
+            ? this.renderFacePortrait(card.rank, suit)
+            : `<div class="self-center">${this.renderSuitEmblem(card.suit, 'w-7 h-7')}</div>`;
+
+          return `
+            <div class="flex flex-col items-center gap-1 bg-black/25 p-2 rounded-2xl border ${isTop ? 'border-amber-400/60' : 'border-white/10'}">
+              <button onclick="UI.toggleModal('discardInspectorModal', false); GameActions.drawFromDiscard(${idx});"
+                ${!canTake ? 'disabled' : ''}
+                class="playing-card suit-theme-${suit.id} flex flex-col justify-between p-1.5 text-left ${canTake ? 'hover:-translate-y-1' : 'opacity-85 cursor-default'}">
+                <div class="leading-none font-extrabold text-xs sm:text-sm ${suit.color} flex items-center gap-0.5">
+                  <span>${card.label}</span>${this.renderSuitEmblem(card.suit, 'w-3.5 h-3.5')}
+                </div>
+                ${centerVisual}
+                <div class="self-end leading-none font-extrabold text-xs sm:text-sm ${suit.color} rotate-180">
+                  <span>${card.label}</span>
+                </div>
+              </button>
+              <span class="text-[10px] font-bold ${isTop ? 'text-amber-300' : 'text-emerald-200/75'}">
+                ${isTop ? 'Top Card' : `+${aboveCount} above`}
+              </span>
+            </div>
+          `;
+        }).join('');
+      },
+
+      renderHandAndActions() {
+        const g = AppState.game;
+        if (!g) return;
+        const orderedHand = HandManager.getOrderedMyHand();
+
+        document.getElementById('myHandCountBadge').textContent =
+          `${orderedHand.length} ${orderedHand.length === 1 ? 'card' : 'cards'}`;
+        const deadwood = orderedHand.reduce((sum, c) => sum + Rules.getHandCardPoints(c), 0);
+        document.getElementById('myDeadwoodBadge').textContent = `Hand Penalty: −${deadwood} pts`;
+
+        const container = document.getElementById('playerHandContainer');
+        container.innerHTML = orderedHand.map(card => {
+          const suit = this.getSuitMeta(card.suit);
+          const isSelected = AppState.selectedCardIds.has(card.id);
+          const isMustMeld = g.mustMeldCardId === card.id;
+          const ptValue = Rules.getHandCardPoints(card);
+          const centerVisual = card.rank >= 11
+            ? this.renderFacePortrait(card.rank, suit)
+            : `<div class="self-center">${this.renderSuitEmblem(card.suit, 'w-7 h-7 sm:w-8 sm:h-8')}</div>`;
+
+          return `
+            <div draggable="true"
+              data-card-id="${card.id}"
+              onclick="HandManager.toggleSelect('${card.id}')"
+              ondragstart="UI.onCardDragStart(event, '${card.id}')"
+              ondragover="UI.onCardDragOver(event)"
+              ondragleave="UI.onCardDragLeave(event)"
+              ondrop="UI.onCardDrop(event, '${card.id}')"
+              ondragend="UI.onCardDragEnd(event)"
+              class="playing-card suit-theme-${suit.id} flex flex-col justify-between p-1.5 sm:p-2 ${isSelected ? 'selected' : ''} ${isMustMeld ? 'locked-must-meld' : ''}">
+              <div class="flex items-start justify-between leading-none gap-1">
+                <div class="font-extrabold text-xs sm:text-sm ${suit.color} flex flex-col items-center gap-0.5">
+                  <span>${card.label}</span>${this.renderSuitEmblem(card.suit, 'w-3.5 h-3.5')}
+                </div>
+                <span class="text-[9px] font-bold px-1 rounded bg-white/80 text-slate-800 border border-black/10">${card.rank === 1 ? '5/15' : ptValue}</span>
+              </div>
+              ${centerVisual}
+              <div class="self-end leading-none font-extrabold text-xs sm:text-sm ${suit.color} rotate-180">
+                <span>${card.label}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Update Action Buttons State
+        const myPlayPhase = GameEngine.isMyTurn() && g.turnPhase === 'PLAY';
+        const selectedCards = Array.from(AppState.selectedCardIds)
+          .map(id => orderedHand.find(c => c.id === id))
+          .filter(Boolean);
+
+        // 1. Meld New Button
+        const meldValidation = Rules.validateMeld(selectedCards);
+        const btnMeld = document.getElementById('btnMeldSelected');
+        btnMeld.disabled = !(myPlayPhase && meldValidation.valid);
+        document.getElementById('meldPreviewPts').textContent = meldValidation.valid ? meldValidation.points : 0;
+
+        // 2. Lay Off Button
+        const canLayOff = myPlayPhase && selectedCards.length > 0 &&
+          g.melds.some(m => Rules.validateLayOff(m, selectedCards).valid);
+        document.getElementById('btnLayOffSelected').disabled = !canLayOff;
+
+        // 3. Discard Button
+        const canDiscard = myPlayPhase && selectedCards.length === 1 && !g.mustMeldCardId;
+        document.getElementById('btnDiscardSelected').disabled = !canDiscard;
+      },
+
+      // Drag and drop handlers for rearranging cards in hand
+      onCardDragStart(e, cardId) {
+        AppState.draggedCardId = cardId;
+        e.currentTarget.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', cardId);
+        }
+      },
+      onCardDragOver(e) {
+        e.preventDefault();
+        e.currentTarget.classList.add('drag-over');
+      },
+      onCardDragLeave(e) {
+        e.currentTarget.classList.remove('drag-over');
+      },
+      onCardDrop(e, targetCardId) {
+        e.preventDefault();
+        e.currentTarget.classList.remove('drag-over');
+        HandManager.reorderByDrag(AppState.draggedCardId, targetCardId);
+      },
+      onCardDragEnd(e) {
+        e.currentTarget.classList.remove('dragging');
+        AppState.draggedCardId = null;
+      },
+
+      renderRoundSummaryModal() {
+        const g = AppState.game;
+        const summary = g.roundSummary;
+        if (!summary) return;
+
+        const isMatchOver = Boolean(summary.matchWinner);
+        document.getElementById('roundModalBadge').textContent = isMatchOver
+          ? `🏆 Match Winner (${g.targetScore} pt Goal)`
+          : `Round ${g.roundNumber} Complete`;
+
+        document.getElementById('roundModalTitle').textContent = isMatchOver
+          ? `${summary.matchWinner.name} Wins!`
+          : `Round ${g.roundNumber} Scores`;
+
+        document.getElementById('roundModalReason').textContent = summary.reasonText;
+
+        const tbody = document.getElementById('roundScoresBody');
+        tbody.innerHTML = summary.rows.map(r => `
+          <tr class="${summary.matchWinner?.id === r.id ? 'bg-amber-500/20' : ''}">
+            <td class="py-2.5 px-3 font-bold text-white">${this.escapeHtml(r.name)}</td>
+            <td class="py-2.5 px-2 text-right text-emerald-300">+${r.meldedPts}</td>
+            <td class="py-2.5 px-2 text-right text-rose-300">−${r.handPenalty}</td>
+            <td class="py-2.5 px-2 text-right font-bold ${r.roundNet >= 0 ? 'text-emerald-300' : 'text-rose-300'}">
+              ${r.roundNet >= 0 ? `+${r.roundNet}` : r.roundNet}
+            </td>
+            <td class="py-2.5 px-3 text-right font-extrabold text-amber-400">${r.totalScore}</td>
+          </tr>
+        `).join('');
+
+        const nextBtn = document.getElementById('btnNextRound');
+        if (isMatchOver) {
+          nextBtn.classList.add('hidden');
+        } else if (AppState.isHost) {
+          nextBtn.classList.remove('hidden');
+          nextBtn.textContent = 'Deal Next Hand';
+        } else {
+          nextBtn.classList.add('hidden');
+        }
+
+        this.toggleModal('roundSummaryModal', true);
+      }
+    };
+
+    // Initialize Lobby defaults on load
+    window.addEventListener('DOMContentLoaded', () => {
+      BgTheme.init();
+      Lobby.init();
+    });
+  </script>
+</body>
+</html>
